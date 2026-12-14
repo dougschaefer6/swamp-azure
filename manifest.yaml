@@ -1,0 +1,81 @@
+manifestVersion: 1
+name: "@dougschaefer/azure"
+version: "2026.12.14.2"
+description: "Azure infrastructure management via az CLI — 44 model types covering compute, networking, data, security, RBAC, Azure Policy, Defender for Cloud, Entra directory, monitoring, DNS, DevOps, Azure AI Foundry (accounts, model deployments, projects, quota), AI Search, Cosmos DB, PostgreSQL Flexible Server, Static Web Apps, Service Bus, Event Grid, Recovery Services, Log Analytics, subscription-wide topology with Mermaid diagrams and cost estimation, actual-spend cost analysis and waste auditing via Cost Management/Resource Graph/Advisor, and the Azure AI Vision Face REST API for identity-aware room workflows."
+license: MIT
+repository: https://github.com/dougschaefer6/swamp-azure
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - azure
+  - cloud
+  - cost
+  - finops
+  - networking
+  - vm
+  - firewall
+  - dns
+  - devops
+  - entra
+  - identity
+  - security
+  - face
+  - cognitive-services
+  - ai
+  - foundry
+  - cosmos
+  - messaging
+  - postgres
+  - backup
+workflows:
+  - provision_entra_user.yaml
+  - azure_rbac_audit.yaml
+  - azure_ai_inventory.yaml
+  - azure_cost_review.yaml
+  - boards_state_rollup.yaml
+models:
+  - azure/ad_app_registration.ts
+  - azure/ad_group.ts
+  - azure/ad_service_principal.ts
+  - azure/ad_user.ts
+  - azure/ai_foundry.ts
+  - azure/ai_search.ts
+  - azure/application_gateway.ts
+  - azure/bastion.ts
+  - azure/cosmos.ts
+  - azure/cost.ts
+  - azure/defender.ts
+  - azure/devops.ts
+  - azure/disk.ts
+  - azure/dns.ts
+  - azure/eventgrid.ts
+  - azure/face.ts
+  - azure/firewall.ts
+  - azure/key_vault.ts
+  - azure/load_balancer.ts
+  - azure/log_analytics_workspace.ts
+  - azure/managed_identity.ts
+  - azure/monitor.ts
+  - azure/nat_gateway.ts
+  - azure/network_interface.ts
+  - azure/network_watcher.ts
+  - azure/nsg.ts
+  - azure/policy.ts
+  - azure/postgres_flexible_server.ts
+  - azure/private_endpoint.ts
+  - azure/public_ip.ts
+  - azure/recovery_services_vault.ts
+  - azure/resource_group.ts
+  - azure/resource_provider.ts
+  - azure/role_assignment.ts
+  - azure/route_table.ts
+  - azure/servicebus.ts
+  - azure/sql.ts
+  - azure/ssh_key.ts
+  - azure/staticwebapp.ts
+  - azure/storage_account.ts
+  - azure/topology.ts
+  - azure/vm.ts
+  - azure/vnet.ts
+  - azure/vwan.ts

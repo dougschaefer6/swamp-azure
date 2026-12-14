@@ -1,0 +1,57 @@
+id: 5fe81c5c-677b-43ea-b6de-b74d2b60ae28
+name: "@dougschaefer/provision-entra-user"
+description: >-
+  Operator-facing entrypoint to provision a new Entra ID user from non-secret
+  profile fields. Delegates to @dougschaefer/azure-ad-user.provision on the
+  `entra-users` instance, which generates a single-use temporary password
+  in-process (force-change-on-next-sign-in) and discards it — no credential is
+  ever an input, logged, persisted to model data, or vaulted. Only the
+  non-secret action and profile fields land in swamp's audit trail.
+
+  SAFE BY DEFAULT — dryRun defaults to true, so running this workflow with only
+  its required inputs can only preview (a plannedChange; no password is
+  generated). Pass dryRun=false to create the user.
+tags: {}
+inputs:
+  properties:
+    dryRun:
+      type: boolean
+      description: >-
+        Preview only. Defaults to true so a run with only the required inputs
+        can never create a directory user. Pass false to actually create it.
+      default: true
+    displayName:
+      type: string
+      description: User display name.
+    userPrincipalName:
+      type: string
+      description: UPN / sign-in name (user@verified-domain).
+    mailNickname:
+      type: string
+      description: Mail alias; defaults to the UPN local part when omitted.
+  required:
+    - displayName
+    - userPrincipalName
+jobs:
+  - name: provision
+    description: Create the directory user via the azure-ad-user model.
+    steps:
+      - name: create-user
+        description: >-
+          Generate a single-use temp password in-process and create the
+          account with force-change-on-next-sign-in.
+        task:
+          type: model_method
+          modelIdOrName: entra-users
+          methodName: provision
+          inputs:
+            dryRun: '${{ inputs.dryRun }}'
+            displayName: '${{ inputs.displayName }}'
+            userPrincipalName: '${{ inputs.userPrincipalName }}'
+            mailNickname: '${{ inputs.mailNickname }}'
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+    dependsOn: []
+    weight: 0
+version: 1
