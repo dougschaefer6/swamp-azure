@@ -85,7 +85,7 @@ const ListContainersArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-cosmos",
-  version: "2026.12.14.2",
+  version: "2026.12.15.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -98,6 +98,11 @@ export const model = {
       toVersion: "2026.12.14.2",
       description:
         "License metadata only. No change to globalArguments, methods or resource data.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "No change to this model.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

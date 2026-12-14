@@ -45,10 +45,10 @@ jobs:
           modelIdOrName: entra-users
           methodName: provision
           inputs:
-            dryRun: '${{ inputs.dryRun }}'
-            displayName: '${{ inputs.displayName }}'
-            userPrincipalName: '${{ inputs.userPrincipalName }}'
-            mailNickname: '${{ inputs.mailNickname }}'
+            dryRun: "${{ inputs.dryRun }}"
+            displayName: "${{ inputs.displayName }}"
+            userPrincipalName: "${{ inputs.userPrincipalName }}"
+            mailNickname: "${{ inputs.mailNickname }}"
         dependsOn: []
         weight: 0
         allowFailure: false

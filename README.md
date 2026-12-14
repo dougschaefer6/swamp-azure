@@ -726,7 +726,7 @@ accepts a 10- or 60-minute interval; 10 costs materially more.
 | `listPullRequests`             | List pull requests across a project or one repository                                                                                |
 | `getPullRequest`               | Get a pull request by id                                                                                                             |
 | `listAgentPools`               | List the organization's agent pools                                                                                                  |
-| `createPullRequests`           | Open one or more pull requests in one execution                                                                                      |
+| `createPullRequests`           | Open one or more pull requests in one execution, with completion options and required or optional reviewers                          |
 | `listSecurityGroups`           | List security groups, scoped to a project or the organization                                                                        |
 | `listProjectMembers`           | Resolve a project security group (Contributors by default) to the people in it, nested groups expanded, as one dataset               |
 | `addProjectGroupMember`        | Add a user to a project security group by email; idempotent                                                                          |
@@ -738,6 +738,26 @@ accepts a 10- or 60-minute interval; 10 costs materially more.
 | `snapshotWorkItems`            | Capture a project's work items (type, title, state, parent, creator, assignee) as one dataset                                        |
 | `applyWorkItemPlan`            | Apply a board plan in one sweep: create items under a parent, re-parent, and update state, assignee and comments; dry run by default |
 | `rollupParentStates`           | Roll parent work-item state up from children in one sweep                                                                            |
+
+I set reviewers per pull request in `createPullRequests` with
+`requiredReviewers` and `optionalReviewers`, each a list of emails, UPNs or team
+names. The method adds them with `az repos pr reviewer add`, which resolves
+those names to identities, so I never have to look up an identity id first. A
+re-run converges the same way the completion options do: it adds any declared
+reviewer the pull request doesn't carry yet and promotes an optional reviewer
+I've since declared required. It never removes a reviewer and never demotes a
+required one to optional. A name in both lists is added once, as required. On a
+dry run the reviewer calls land in the plannedChange with everything else, and
+the written `pullRequest` record lists what it added under `reviewersAdded` (or
+`reviewersPlanned` on a dry run).
+
+```yaml
+pullRequests:
+  - sourceBranch: feat/new-room-template
+    title: Add the new room template
+    requiredReviewers: [alice@example.com]
+    optionalReviewers: [bob@example.com, Platform Team]
+```
 
 ### azure-vwan
 

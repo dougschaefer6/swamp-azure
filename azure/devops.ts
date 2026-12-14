@@ -633,6 +633,111 @@ function completionOptionsDiffer(
       want.mergeStrategy.toLowerCase();
 }
 
+/** One reviewer a pull request should carry, as declared. */
+interface DeclaredReviewer {
+  reviewer: string;
+  required: boolean;
+}
+
+/**
+ * Merge the declared required and optional reviewer lists into one list,
+ * dropping case-insensitive duplicates. A reviewer named in both lists is
+ * kept once, as required; `promoted` lists those names so the caller can say
+ * so.
+ */
+export function declaredReviewers(
+  required: string[] | undefined,
+  optional: string[] | undefined,
+): { reviewers: DeclaredReviewer[]; promoted: string[] } {
+  const byKey = new Map<string, DeclaredReviewer>();
+  const promoted: string[] = [];
+  for (const r of required ?? []) {
+    const key = r.trim().toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, { reviewer: r.trim(), required: true });
+  }
+  for (const r of optional ?? []) {
+    const key = r.trim().toLowerCase();
+    if (byKey.has(key)) {
+      if (byKey.get(key)!.required && !promoted.includes(r.trim())) {
+        promoted.push(r.trim());
+      }
+      continue;
+    }
+    byKey.set(key, { reviewer: r.trim(), required: false });
+  }
+  return { reviewers: [...byKey.values()], promoted };
+}
+
+/**
+ * The names an existing pull-request reviewer answers to, lower-cased: its
+ * unique name (UPN or mail), its display name, and for a team shown as
+ * `[Project]\Team` the bare team name.
+ */
+function reviewerKeys(reviewer: Record<string, unknown>): string[] {
+  const keys: string[] = [];
+  for (const v of [reviewer.uniqueName, reviewer.displayName]) {
+    if (typeof v !== "string" || v.trim() === "") continue;
+    const k = v.trim().toLowerCase();
+    keys.push(k);
+    const slash = k.lastIndexOf("\\");
+    if (slash >= 0 && slash < k.length - 1) keys.push(k.slice(slash + 1));
+  }
+  return keys;
+}
+
+/**
+ * The declared reviewers a pull request still needs: those not on it yet, and
+ * those on it as optional that are declared required (a promotion). A
+ * reviewer already on the pull request as required and declared optional is
+ * left alone; reviewers are never removed or demoted.
+ */
+export function reviewersToAdd(
+  existing: unknown,
+  declared: DeclaredReviewer[],
+): DeclaredReviewer[] {
+  const have = Array.isArray(existing)
+    ? (existing as Array<Record<string, unknown>>)
+    : [];
+  return declared.filter((d) => {
+    const key = d.reviewer.toLowerCase();
+    const match = have.find((h) => reviewerKeys(h).includes(key));
+    if (!match) return true;
+    return d.required && match.isRequired !== true;
+  });
+}
+
+/**
+ * The `az repos pr reviewer add` calls that add `toAdd` to pull request `id`:
+ * one call for the required reviewers and one for the optional ones, each
+ * passing its reviewers as separate values after `--reviewers`.
+ */
+export function reviewerAddArgs(
+  id: string | number,
+  toAdd: DeclaredReviewer[],
+  g: { organization: string },
+): string[][] {
+  const out: string[][] = [];
+  for (const required of [true, false]) {
+    const names = toAdd.filter((r) => r.required === required).map((r) =>
+      r.reviewer
+    );
+    if (names.length === 0) continue;
+    out.push(orgArgs([
+      "repos",
+      "pr",
+      "reviewer",
+      "add",
+      "--id",
+      String(id),
+      "--reviewers",
+      ...names,
+      "--required",
+      String(required),
+    ], g));
+  }
+  return out;
+}
+
 /**
  * True when a user entitlement belongs to exactly this identity: its
  * principalName or mailAddress equals it, case-insensitively.
@@ -1178,6 +1283,13 @@ const GetPullRequestArgs = z.object({
   id: z.number().describe("Pull request id"),
 });
 
+/** A pull-request reviewer: an email, UPN or team name, never a CLI flag. */
+const ReviewerName = z
+  .string()
+  .trim()
+  .min(1, "reviewer must be a non-empty string")
+  .refine((s) => !s.startsWith("-"), "reviewer must not start with '-'");
+
 const CreatePullRequestsArgs = z.object({
   project: z.string().optional().describe(
     "Project name (overrides global)",
@@ -1197,6 +1309,12 @@ const CreatePullRequestsArgs = z.object({
           "Markdown description (Azure DevOps caps it at 4000 characters)",
         ),
         isDraft: z.boolean().optional(),
+        requiredReviewers: z.array(ReviewerName).optional().describe(
+          "Required reviewers: emails, UPNs or team names. Added on creation, and on a re-run any not yet on the pull request are added; an optional reviewer already on it is promoted to required. A name also listed in optionalReviewers is added once, as required.",
+        ),
+        optionalReviewers: z.array(ReviewerName).optional().describe(
+          "Optional reviewers: emails, UPNs or team names. Added on creation, and on a re-run any not yet on the pull request are added. A reviewer already on the pull request as required stays required; reviewers are never removed.",
+        ),
       }),
     )
     .min(1),
@@ -1459,7 +1577,7 @@ const ApplyWorkItemPlanArgs = z.object({
  * service-endpoint inventory; variable-group methods
  * (listVariableGroups, getVariableGroup) read pipeline variable
  * groups; pull-request methods (listPullRequests, getPullRequest)
- * read PRs across a project or one repository and createPullRequests opens them with completion options set; listAgentPools reads
+ * read PRs across a project or one repository and createPullRequests opens them with completion options and reviewers set; listAgentPools reads
  * the organization-level agent pools. Access methods cover the way
  * Azure DevOps actually grants default project membership: group
  * rules. listSecurityGroups reads the group inventory at project or
@@ -1479,7 +1597,7 @@ const ApplyWorkItemPlanArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-devops",
-  version: "2026.12.14.2",
+  version: "2026.12.15.1",
   globalArguments: DevOpsGlobalArgsSchema,
   upgrades: [
     {
@@ -1501,6 +1619,12 @@ export const model = {
       toVersion: "2026.12.14.2",
       description:
         "License metadata only. No change to globalArguments, methods or resource data.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description:
+        "Adds requiredReviewers/optionalReviewers to createPullRequests; existing pull requests gain any declared reviewer they lack on a re-run (never removed or demoted). No change to globalArguments or stored resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2860,7 +2984,9 @@ export const model = {
     createPullRequests: {
       description:
         "Open one or more pull requests in one execution. Each entry names a source and target branch, a title and a description; completion options (merge strategy, delete the source branch on completion) are set at creation so the reviewer's Complete button already carries them. " +
-        "dryRun defaults true: existing pull requests are still looked up, and the create and update calls for the missing ones are recorded as a plannedChange instead of sent. Idempotent: when an active pull request already exists for the same source and target it is returned instead of a duplicate being opened, and its completion options are updated if they differ from the declared ones. Goes through the REST API rather than `az repos pr create`, whose repeated --description flags keep only the last value.",
+        "dryRun defaults true: existing pull requests are still looked up, and the create and update calls for the missing ones are recorded as a plannedChange instead of sent. Idempotent: when an active pull request already exists for the same source and target it is returned instead of a duplicate being opened, and its completion options are updated if they differ from the declared ones." +
+        "Optional per-PR requiredReviewers and optionalReviewers (emails, UPNs or team names) are added with `az repos pr reviewer add`, which resolves those names to identities: on a new pull request all of them, on an existing one only those not yet on it, and an optional reviewer declared required is promoted. Reviewers are never removed, and a required reviewer is never demoted to optional. A dry run plans the reviewer calls too. The written pullRequest record carries reviewersAdded (and, on a dry run, reviewersPlanned)." +
+        "The pull request itself is opened through the REST API rather than `az repos pr create`, whose repeated --description flags keep only the last value.",
       arguments: CreatePullRequestsArgs,
       execute: async (
         args: z.infer<typeof CreatePullRequestsArgs>,
@@ -2891,6 +3017,17 @@ export const model = {
         for (const want of args.pullRequests) {
           const source = ref(want.sourceBranch);
           const target = ref(want.targetBranch ?? "main");
+          const { reviewers: declared, promoted } = declaredReviewers(
+            want.requiredReviewers,
+            want.optionalReviewers,
+          );
+          if (promoted.length > 0) {
+            context.logger.info(
+              "Reviewers listed as both required and optional are added as required: {promoted}",
+              { promoted: promoted.join(", ") },
+            );
+          }
+          let toAdd: DeclaredReviewer[] = [];
           const existing = (await adoRest(
             "GET",
             `${base}?searchCriteria.status=active&searchCriteria.sourceRefName=${
@@ -2907,6 +3044,9 @@ export const model = {
               "Pull request {id} already open for {source} -> {target}",
               { id: pr.pullRequestId, source, target },
             );
+            // Judge reviewers against the listed PR, before any PATCH reply
+            // replaces the record.
+            toAdd = reviewersToAdd(pr.reviewers, declared);
             // Reconcile: a re-run after a failed completion-options PATCH
             // (or with changed options) still converges the existing PR.
             if (
@@ -2946,6 +3086,9 @@ export const model = {
                   { completionOptions },
                 ),
               ),
+              ...reviewerAddArgs("{pullRequestId}", declared, g).map((a) =>
+                azCall(a)
+              ),
             );
             continue;
           } else {
@@ -2973,7 +3116,36 @@ export const model = {
               id: pr.pullRequestId,
               title: want.title,
             });
+            toAdd = declared;
           }
+          const reviewerCalls = reviewerAddArgs(
+            pr.pullRequestId as number,
+            toAdd,
+            g,
+          );
+          if (args.dryRun) {
+            planned.push(...reviewerCalls.map((a) => azCall(a)));
+          } else {
+            for (const call of reviewerCalls) {
+              await az(call, undefined, { signal: context.signal });
+            }
+            if (toAdd.length > 0) {
+              context.logger.info(
+                "Added reviewers to pull request {id}: {reviewers}",
+                {
+                  id: pr.pullRequestId,
+                  reviewers: toAdd.map((r) => r.reviewer).join(", "),
+                },
+              );
+            }
+          }
+          pr = {
+            ...pr,
+            reviewersAdded: args.dryRun ? [] : toAdd,
+            ...(args.dryRun && toAdd.length > 0
+              ? { reviewersPlanned: toAdd }
+              : {}),
+          };
           handles.push(
             await context.writeResource(
               "pullRequest",

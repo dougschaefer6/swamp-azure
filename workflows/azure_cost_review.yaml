@@ -57,14 +57,14 @@ jobs:
           and the fastest way to see whether compute or network dominates.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: queryCosts
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
             groupBy: ServiceName
             granularity: Monthly
-            days: '${{ inputs.costWindowDays }}'
+            days: "${{ inputs.costWindowDays }}"
         dependsOn: []
         weight: 0
         allowFailure: false
@@ -76,14 +76,14 @@ jobs:
           changed hour count on a specific meter.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: queryCosts
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
             groupBy: Meter
             granularity: Monthly
-            days: '${{ inputs.costWindowDays }}'
+            days: "${{ inputs.costWindowDays }}"
         dependsOn:
           - step: cost-by-service
             condition:
@@ -96,14 +96,14 @@ jobs:
           largest few can be attacked directly.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: queryCosts
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
             groupBy: ResourceId
             granularity: None
-            days: '${{ inputs.costWindowDays }}'
+            days: "${{ inputs.costWindowDays }}"
         dependsOn:
           - step: cost-by-meter
             condition:
@@ -125,12 +125,12 @@ jobs:
           separates a genuinely idle VM from a quiet appliance that is still serving.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: vmUtilization
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
-            days: '${{ inputs.utilizationDays }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
+            days: "${{ inputs.utilizationDays }}"
         dependsOn: []
         weight: 0
         allowFailure: true
@@ -144,13 +144,13 @@ jobs:
           would otherwise report busy tunnels as dead.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: auditNetworkSpend
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
-            resourceGroup: '${{ inputs.hubResourceGroup }}'
-            days: '${{ inputs.utilizationDays }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
+            resourceGroup: "${{ inputs.hubResourceGroup }}"
+            days: "${{ inputs.utilizationDays }}"
         dependsOn:
           - step: vm-utilization
             condition:
@@ -163,12 +163,12 @@ jobs:
           associated with nothing, ownerless NICs, and stale snapshots.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: findOrphans
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
-            snapshotAgeDays: '${{ inputs.snapshotAgeDays }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
+            snapshotAgeDays: "${{ inputs.snapshotAgeDays }}"
         dependsOn:
           - step: network-audit
             condition:
@@ -182,11 +182,11 @@ jobs:
           audit evidence above rather than on their own.
         task:
           type: model_method
-          modelType: '@dougschaefer/azure-cost'
+          modelType: "@dougschaefer/azure-cost"
           modelName: azure-cost-review
           methodName: advisorCostRecommendations
           inputs:
-            subscriptionId: '${{ inputs.subscriptionId }}'
+            subscriptionId: "${{ inputs.subscriptionId }}"
         dependsOn:
           - step: orphan-sweep
             condition:

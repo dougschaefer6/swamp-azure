@@ -77,11 +77,11 @@ jobs:
           modelIdOrName: azure-boards
           methodName: rollupParentStates
           inputs:
-            dryRun: '${{ inputs.dryRun }}'
-            allowRegression: '${{ inputs.allowRegression }}'
-            todoState: '${{ inputs.todoState }}'
-            doingState: '${{ inputs.doingState }}'
-            doneState: '${{ inputs.doneState }}'
+            dryRun: "${{ inputs.dryRun }}"
+            allowRegression: "${{ inputs.allowRegression }}"
+            todoState: "${{ inputs.todoState }}"
+            doingState: "${{ inputs.doingState }}"
+            doneState: "${{ inputs.doneState }}"
         dependsOn: []
         weight: 0
         allowFailure: false

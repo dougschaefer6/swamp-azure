@@ -424,14 +424,6 @@ Deno.test("delete is idempotent: a missing target is recorded as alreadyAbsent, 
 // ---------------------------------------------------------------------------
 // Read-before-write: create is create-or-update, so it reads first.
 // ---------------------------------------------------------------------------
-const RBW_EXISTING = {
-  id:
-    `/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Network/bastionHosts/bas1`,
-  name: "bas1",
-  location: "East US 2",
-  resourceGroup: "rg",
-  ...{ sku: { name: "Basic" }, enableTunneling: false, scaleUnits: 2 },
-};
 const RBW_BASE = {
   name: "bas1",
   resourceGroup: "rg",
