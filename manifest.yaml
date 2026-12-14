@@ -79,3 +79,7 @@ models:
   - azure/vm.ts
   - azure/vnet.ts
   - azure/vwan.ts
+
+# Resolve models, workflows and skills relative to this manifest (repo-root layout).
+paths:
+  base: manifest
