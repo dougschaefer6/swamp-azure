@@ -402,7 +402,8 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
-      description: "No change to this model.",
+      description:
+        "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request. runCommand's script lines are exempt, since PowerShell and batch syntax legitimately put '@' there.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1287,6 +1288,13 @@ export const model = {
           signal: context.signal,
           // Keep script text out of the thrown error if az echoes it back.
           secrets: args.scripts,
+          // Script lines legitimately contain '@' after '=' (PowerShell
+          // `$h=@{...}`, `$a=@(...)`) or lead with it (batch `@echo off`), so
+          // the @file guard skips them; every other argument is checked.
+          fileExpansionExempt: [
+            cmdArgs.length - args.scripts.length,
+            cmdArgs.length,
+          ],
         });
 
         context.logger.info("Executed command on VM {name}", {

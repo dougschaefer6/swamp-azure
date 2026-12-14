@@ -687,6 +687,21 @@ Deno.test("exportZone throws with stderr on non-zero exit", async () => {
   }
 });
 
+Deno.test("exportZone refuses an @file-shaped zone name before spawning az", async () => {
+  const az = fakeAz(() => ok(""));
+  try {
+    const { context } = fakeContext(G);
+    await assertRejects(
+      () => run(model, "exportZone", { zoneName: "@zone.txt" }, context),
+      Error,
+      "the value of --name starts with '@'",
+    );
+    assertEquals(az.calls.length, 0);
+  } finally {
+    az.restore();
+  }
+});
+
 // --- dry-run-by-default gate ---
 
 Deno.test("gate: createZone plans by default and creates only with dryRun false", async () => {

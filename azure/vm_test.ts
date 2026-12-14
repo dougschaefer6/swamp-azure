@@ -678,6 +678,38 @@ Deno.test("runCommand invokes the run-command with scripts and writes the result
   }
 });
 
+Deno.test("runCommand passes '@' script lines through but still guards the VM name", async () => {
+  const az = fakeAz(() => ok({ value: [] }));
+  try {
+    const { context } = fakeContext();
+    const scripts = ["@echo off", "$h=@{a=1}"];
+    await run(model, "runCommand", {
+      name: "vm-web",
+      resourceGroup: RG,
+      commandId: "RunPowerShellScript",
+      scripts,
+      dryRun: false,
+    }, context);
+    const c = az.calls[0];
+    const s = c.indexOf("--scripts");
+    assertEquals(c.slice(s + 1, s + 3), scripts);
+    await assertRejects(
+      () =>
+        run(model, "runCommand", {
+          name: "@vm.txt",
+          resourceGroup: RG,
+          scripts: ["uptime"],
+          dryRun: false,
+        }, context),
+      Error,
+      "the value of --name starts with '@'",
+    );
+    assertEquals(az.calls.length, 1);
+  } finally {
+    az.restore();
+  }
+});
+
 Deno.test("runCommand writes nothing on empty output and rejects missing scripts", async () => {
   const az = fakeAz(() => ok());
   try {

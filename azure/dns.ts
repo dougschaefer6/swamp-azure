@@ -6,6 +6,7 @@ import {
   tagSetArgs,
 } from "./_converge_create.ts";
 import {
+  assertNoAzFileExpansion,
   az,
   azCall,
   AzureGlobalArgsSchema,
@@ -252,7 +253,8 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
-      description: "No change to this model.",
+      description:
+        "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -951,19 +953,21 @@ export const model = {
         const signal = context.signal
           ? AbortSignal.any([timeout, context.signal])
           : timeout;
+        const exportArgs = [
+          "network",
+          "dns",
+          "zone",
+          "export",
+          "--name",
+          args.zoneName,
+          "--resource-group",
+          rg,
+          ...(g.subscriptionId ? ["--subscription", g.subscriptionId] : []),
+        ];
+        assertNoAzFileExpansion(exportArgs);
         // swamp-quality-ignore deno-command: az zone export writes a zone file, not JSON; argv array, no shell
         const cmd = new Deno.Command("az", {
-          args: [
-            "network",
-            "dns",
-            "zone",
-            "export",
-            "--name",
-            args.zoneName,
-            "--resource-group",
-            rg,
-            ...(g.subscriptionId ? ["--subscription", g.subscriptionId] : []),
-          ],
+          args: exportArgs,
           stdout: "piped",
           stderr: "piped",
           signal,

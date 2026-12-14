@@ -260,6 +260,18 @@ Every other method only reads. In a workflow step, pass `dryRun: false` (plus
 `confirm: true` for a delete) in the step's `inputs` to apply; from the CLI,
 `--input dryRun=false --input confirm=true`.
 
+## No `@file` arguments
+
+The Azure CLI replaces any argument that starts with `@` (or whose part after
+its first `=` does) with the contents of the file it names, and `@-` with stdin.
+I don't want a value passed into one of these methods to make az read a local
+file into a request, so every az call refuses such an argument before az starts,
+and the error names the flag rather than echoing the value. That means a
+password, tag value, TXT record or description can't begin with `@` (or have
+`=@` right after its first `=`) when it goes through az. The one exception is
+`azure-vm` runCommand's script lines, since PowerShell (`$h=@{...}`) and batch
+(`@echo off`) put `@` there legitimately.
+
 ## Method Reference
 
 ### azure-vm
@@ -740,16 +752,32 @@ accepts a 10- or 60-minute interval; 10 costs materially more.
 | `rollupParentStates`           | Roll parent work-item state up from children in one sweep                                                                            |
 
 I set reviewers per pull request in `createPullRequests` with
-`requiredReviewers` and `optionalReviewers`, each a list of emails, UPNs or team
-names. The method adds them with `az repos pr reviewer add`, which resolves
-those names to identities, so I never have to look up an identity id first. A
-re-run converges the same way the completion options do: it adds any declared
-reviewer the pull request doesn't carry yet and promotes an optional reviewer
-I've since declared required. It never removes a reviewer and never demotes a
-required one to optional. A name in both lists is added once, as required. On a
-dry run the reviewer calls land in the plannedChange with everything else, and
-the written `pullRequest` record lists what it added under `reviewersAdded` (or
-`reviewersPlanned` on a dry run).
+`requiredReviewers` and `optionalReviewers`, each a list of emails, UPNs,
+identity ids or team names. The method adds them with
+`az repos pr reviewer
+add`, one call for each list, so I never have to look up
+an identity id first. It refuses `me` (the result would depend on who runs it)
+and any name az would read as an `@file` reference.
+
+A re-run adds any declared reviewer the pull request doesn't carry yet. It
+matches existing reviewers by identity id or unique name, and a team by display
+name only when that name is qualified with this project (`[Project]\Team`), so a
+same-named team in another project doesn't count. It never removes a reviewer
+and never demotes a required one. When a reviewer already on the pull request as
+optional is now declared required, the method asks az to make it required and
+records the outcome az reports: if the reply doesn't show it as required, it
+lands in `reviewersNotPromoted` rather than being claimed as promoted. A name in
+both lists is added once, as required.
+
+The method reads the az reply rather than trusting the request. The written
+`pullRequest` record lists in `reviewersAdded` each reviewer az resolved to an
+identity, with the required flag az reported, and in `reviewersUnresolved` any
+name az returned no identity for. An unresolved name or a failed reviewer call
+fails the method once every record is written, and the error names the pull
+request, the batch (required or optional), the names in it and what had already
+landed. On a dry run the reviewer calls go into the plannedChange with
+everything else; an existing pull request's record carries `reviewersPlanned`,
+and a new pull request writes no record at all, since it doesn't exist yet.
 
 ```yaml
 pullRequests:

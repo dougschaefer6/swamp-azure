@@ -100,6 +100,13 @@ export interface AzOptions {
    * example). Values {@link azCall} would redact are always scrubbed.
    */
   secrets?: string[];
+  /**
+   * Positions in `args`, as `[start, end)`, whose values az may expand as
+   * `@file` references and that are passed through unchecked. Only for values
+   * whose own syntax legitimately puts `@` there (script lines such as
+   * PowerShell's `$h=@{...}`); every other argument is still checked.
+   */
+  fileExpansionExempt?: [number, number];
 }
 
 function callSignal(
@@ -111,10 +118,49 @@ function callSignal(
 }
 
 /**
+ * True when the Azure CLI would replace this argument with a file's contents.
+ * Before parsing, az splits every argument at its first `=` and, when the part
+ * after it (or the whole argument, without a `=`) starts with `@` and has
+ * something after the `@`, reads the file it names (`@-` reads stdin). A
+ * caller-supplied value of that shape would make az read a local file into
+ * the request, so it must never reach az.
+ */
+export function azFileExpansionHazard(arg: string): boolean {
+  const eq = arg.indexOf("=");
+  const value = eq === -1 ? arg : arg.slice(eq + 1);
+  return value.length > 1 && value.startsWith("@");
+}
+
+/**
+ * Throw before az runs when any argument is one az would read as an `@file`
+ * reference ({@link azFileExpansionHazard}). The message names the flag the
+ * value belongs to, never the value itself, since it may be a secret.
+ */
+export function assertNoAzFileExpansion(
+  args: string[],
+  exempt?: [number, number],
+): void {
+  args.forEach((arg, i) => {
+    if (exempt && i >= exempt[0] && i < exempt[1]) return;
+    if (!azFileExpansionHazard(arg)) return;
+    const where = arg.startsWith("--")
+      ? `the inline value of ${arg.slice(0, arg.indexOf("="))}`
+      : i > 0 && args[i - 1].startsWith("--")
+      ? `the value of ${args[i - 1]}`
+      : `argument ${i + 1}`;
+    throw new Error(
+      `Refusing to run az: ${where} starts with '@' (at the start or after its first '='), which az would replace with the contents of a local file. Pass the value without that '@'.`,
+    );
+  });
+}
+
+/**
  * Run `az <args> --output json [--subscription <id>]` and parse its JSON
  * output. The process is killed when `opts.signal` aborts (pass
  * `context.signal`) or when the timeout ({@link AZ_TIMEOUT_MS} by default)
- * expires; either surfaces as an error naming the command.
+ * expires; either surfaces as an error naming the command. An argument az
+ * would read as an `@file` reference is refused before az starts
+ * ({@link assertNoAzFileExpansion}).
  */
 export async function az(
   args: string[],
@@ -125,6 +171,7 @@ export async function az(
   if (subscriptionId) {
     fullArgs.push("--subscription", subscriptionId);
   }
+  assertNoAzFileExpansion(fullArgs, opts?.fileExpansionExempt);
   const signal = callSignal(opts, AZ_TIMEOUT_MS);
   const label = `az ${args.slice(0, 2).join(" ")}`;
   if (signal.aborted) {

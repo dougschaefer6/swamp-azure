@@ -2,3 +2,7 @@
 *.secret
 node_modules/
 *.tgz
+
+# swamp adversarial-review reports (internal notes; never publish to GitHub)
+swamp-extension-review/
+**/swamp-extension-review/

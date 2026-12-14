@@ -327,6 +327,12 @@ const VariableGroupSchema = z
   .passthrough();
 
 // Raw Azure DevOps record: declared fields are the ones read by this extension and its workflows; the rest of the payload is kept verbatim.
+/** A reviewer createPullRequests added, planned or could not resolve. */
+const ReviewerOutcomeSchema = z.object({
+  reviewer: z.string(),
+  required: z.boolean(),
+});
+
 const PullRequestSchema = z
   .object({
     pullRequestId: z.number(),
@@ -338,6 +344,10 @@ const PullRequestSchema = z
     creationDate: z.string().optional(),
     createdBy: z.record(z.string(), z.unknown()).optional(),
     repository: z.record(z.string(), z.unknown()).optional(),
+    reviewersAdded: z.array(ReviewerOutcomeSchema).optional(),
+    reviewersPlanned: z.array(ReviewerOutcomeSchema).optional(),
+    reviewersUnresolved: z.array(ReviewerOutcomeSchema).optional(),
+    reviewersNotPromoted: z.array(z.string()).optional(),
   })
   .passthrough();
 
@@ -637,6 +647,14 @@ function completionOptionsDiffer(
 interface DeclaredReviewer {
   reviewer: string;
   required: boolean;
+  /** Already on the pull request as optional; this add promotes it. */
+  promotion?: boolean;
+}
+
+/** A reviewer as az reported it after an add: its name and required flag. */
+interface ReviewerOutcome {
+  reviewer: string;
+  required: boolean;
 }
 
 /**
@@ -669,41 +687,64 @@ export function declaredReviewers(
 }
 
 /**
- * The names an existing pull-request reviewer answers to, lower-cased: its
- * unique name (UPN or mail), its display name, and for a team shown as
- * `[Project]\Team` the bare team name.
+ * The names a pull-request reviewer identity answers to, lower-cased: its
+ * identity id, its unique name (UPN or mail for a person) and, only when the
+ * display name is qualified with this pull request's project
+ * (`[Project]\Team`), that qualified name and the bare team name. A display
+ * name alone never matches: two people, or a team in another project, can
+ * share one.
  */
-function reviewerKeys(reviewer: Record<string, unknown>): string[] {
+export function reviewerKeys(
+  reviewer: Record<string, unknown>,
+  project: string,
+): string[] {
   const keys: string[] = [];
-  for (const v of [reviewer.uniqueName, reviewer.displayName]) {
-    if (typeof v !== "string" || v.trim() === "") continue;
-    const k = v.trim().toLowerCase();
-    keys.push(k);
-    const slash = k.lastIndexOf("\\");
-    if (slash >= 0 && slash < k.length - 1) keys.push(k.slice(slash + 1));
+  for (const v of [reviewer.id, reviewer.uniqueName]) {
+    if (typeof v === "string" && v.trim() !== "") {
+      keys.push(v.trim().toLowerCase());
+    }
+  }
+  const dn = reviewer.displayName;
+  if (typeof dn === "string") {
+    const m = /^\[([^\]]+)\]\\(.+)$/.exec(dn.trim());
+    if (m && m[1].toLowerCase() === project.trim().toLowerCase()) {
+      keys.push(dn.trim().toLowerCase(), m[2].toLowerCase());
+    }
   }
   return keys;
 }
 
 /**
  * The declared reviewers a pull request still needs: those not on it yet, and
- * those on it as optional that are declared required (a promotion). A
+ * those on it as optional that are declared required (flagged `promotion`). A
  * reviewer already on the pull request as required and declared optional is
  * left alone; reviewers are never removed or demoted.
  */
 export function reviewersToAdd(
   existing: unknown,
   declared: DeclaredReviewer[],
+  project: string,
 ): DeclaredReviewer[] {
   const have = Array.isArray(existing)
     ? (existing as Array<Record<string, unknown>>)
     : [];
-  return declared.filter((d) => {
+  const out: DeclaredReviewer[] = [];
+  for (const d of declared) {
     const key = d.reviewer.toLowerCase();
-    const match = have.find((h) => reviewerKeys(h).includes(key));
-    if (!match) return true;
-    return d.required && match.isRequired !== true;
-  });
+    const match = have.find((h) => reviewerKeys(h, project).includes(key));
+    if (!match) out.push(d);
+    else if (d.required && match.isRequired !== true) {
+      out.push({ ...d, promotion: true });
+    }
+  }
+  return out;
+}
+
+/** One `az repos pr reviewer add` call: the batch it adds and its argv. */
+interface ReviewerBatch {
+  required: boolean;
+  reviewers: DeclaredReviewer[];
+  args: string[];
 }
 
 /**
@@ -711,31 +752,73 @@ export function reviewersToAdd(
  * one call for the required reviewers and one for the optional ones, each
  * passing its reviewers as separate values after `--reviewers`.
  */
-export function reviewerAddArgs(
+export function reviewerBatches(
   id: string | number,
   toAdd: DeclaredReviewer[],
   g: { organization: string },
-): string[][] {
-  const out: string[][] = [];
+): ReviewerBatch[] {
+  const out: ReviewerBatch[] = [];
   for (const required of [true, false]) {
-    const names = toAdd.filter((r) => r.required === required).map((r) =>
-      r.reviewer
-    );
-    if (names.length === 0) continue;
-    out.push(orgArgs([
-      "repos",
-      "pr",
-      "reviewer",
-      "add",
-      "--id",
-      String(id),
-      "--reviewers",
-      ...names,
-      "--required",
-      String(required),
-    ], g));
+    const batch = toAdd.filter((r) => r.required === required);
+    if (batch.length === 0) continue;
+    out.push({
+      required,
+      reviewers: batch,
+      args: orgArgs([
+        "repos",
+        "pr",
+        "reviewer",
+        "add",
+        "--id",
+        String(id),
+        "--reviewers",
+        ...batch.map((r) => r.reviewer),
+        "--required",
+        String(required),
+      ], g),
+    });
   }
   return out;
+}
+
+/**
+ * Read the identities `az repos pr reviewer add` returned for one batch. Each
+ * declared name is paired with the reply entry whose keys
+ * ({@link reviewerKeys}) include it, or, when the reply has exactly one entry
+ * per name, with the entry at its position. A name with no entry, or whose
+ * entry has no identity id, is unresolved. `required` is what the reply says
+ * (`isRequired`), not what was asked; a promotion the reply does not confirm
+ * is listed in `notPromoted`.
+ */
+export function readReviewerReply(
+  reply: unknown,
+  batch: DeclaredReviewer[],
+  project: string,
+): {
+  added: ReviewerOutcome[];
+  unresolved: ReviewerOutcome[];
+  notPromoted: string[];
+} {
+  const entries = Array.isArray(reply)
+    ? (reply as Array<Record<string, unknown>>)
+    : [];
+  const added: ReviewerOutcome[] = [];
+  const unresolved: ReviewerOutcome[] = [];
+  const notPromoted: string[] = [];
+  batch.forEach((d, i) => {
+    const key = d.reviewer.toLowerCase();
+    const entry = entries.find((e) => reviewerKeys(e, project).includes(key)) ??
+      (entries.length === batch.length ? entries[i] : undefined);
+    const id = entry?.id;
+    if (!entry || typeof id !== "string" || id.trim() === "") {
+      unresolved.push({ reviewer: d.reviewer, required: d.required });
+      return;
+    }
+    const required = entry.isRequired === true;
+    added.push({ reviewer: d.reviewer, required });
+    if (d.promotion && !required) notPromoted.push(d.reviewer);
+  });
+  return { added, unresolved, notPromoted };
 }
 
 /**
@@ -1283,12 +1366,25 @@ const GetPullRequestArgs = z.object({
   id: z.number().describe("Pull request id"),
 });
 
-/** A pull-request reviewer: an email, UPN or team name, never a CLI flag. */
+/**
+ * A pull-request reviewer: an email, UPN, identity id or team name. Never a
+ * CLI flag, never a value az would read as an `@file` reference, and never
+ * `me` (az's alias for the signed-in account, which would make the result
+ * depend on who runs the method).
+ */
 const ReviewerName = z
   .string()
   .trim()
   .min(1, "reviewer must be a non-empty string")
-  .refine((s) => !s.startsWith("-"), "reviewer must not start with '-'");
+  .refine((s) => !s.startsWith("-"), "reviewer must not start with '-'")
+  .refine(
+    (s) => !s.startsWith("@") && !s.includes("=@"),
+    "reviewer must not start with '@' or contain '=@' (az would read it as a file reference)",
+  )
+  .refine(
+    (s) => s.toLowerCase() !== "me",
+    "reviewer 'me' is not accepted: name the reviewer by email, UPN or identity id so the result does not depend on who runs the method",
+  );
 
 const CreatePullRequestsArgs = z.object({
   project: z.string().optional().describe(
@@ -1310,10 +1406,10 @@ const CreatePullRequestsArgs = z.object({
         ),
         isDraft: z.boolean().optional(),
         requiredReviewers: z.array(ReviewerName).optional().describe(
-          "Required reviewers: emails, UPNs or team names. Added on creation, and on a re-run any not yet on the pull request are added; an optional reviewer already on it is promoted to required. A name also listed in optionalReviewers is added once, as required.",
+          "Required reviewers: emails, UPNs, identity ids or team names (not me, no leading @). Added on creation; on a re-run any not yet on the pull request are added, and an optional reviewer already on it is asked to become required (reviewersNotPromoted records it when az does not confirm). A name also listed in optionalReviewers is added once, as required.",
         ),
         optionalReviewers: z.array(ReviewerName).optional().describe(
-          "Optional reviewers: emails, UPNs or team names. Added on creation, and on a re-run any not yet on the pull request are added. A reviewer already on the pull request as required stays required; reviewers are never removed.",
+          "Optional reviewers: emails, UPNs, identity ids or team names (not me, no leading @). Added on creation, and on a re-run any not yet on the pull request are added. A reviewer already on the pull request as required stays required; reviewers are never removed.",
         ),
       }),
     )
@@ -1624,7 +1720,7 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description:
-        "Adds requiredReviewers/optionalReviewers to createPullRequests; existing pull requests gain any declared reviewer they lack on a re-run (never removed or demoted). No change to globalArguments or stored resource data.",
+        "Adds requiredReviewers/optionalReviewers to createPullRequests: reviewers are added with az repos pr reviewer add, the reply is read back into reviewersAdded, reviewersUnresolved and reviewersNotPromoted, and an existing pull request gains any declared reviewer it lacks on a re-run (never removed or demoted). Every az call now refuses an argument az would read as an @file reference. No change to globalArguments or stored resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2985,7 +3081,10 @@ export const model = {
       description:
         "Open one or more pull requests in one execution. Each entry names a source and target branch, a title and a description; completion options (merge strategy, delete the source branch on completion) are set at creation so the reviewer's Complete button already carries them. " +
         "dryRun defaults true: existing pull requests are still looked up, and the create and update calls for the missing ones are recorded as a plannedChange instead of sent. Idempotent: when an active pull request already exists for the same source and target it is returned instead of a duplicate being opened, and its completion options are updated if they differ from the declared ones." +
-        "Optional per-PR requiredReviewers and optionalReviewers (emails, UPNs or team names) are added with `az repos pr reviewer add`, which resolves those names to identities: on a new pull request all of them, on an existing one only those not yet on it, and an optional reviewer declared required is promoted. Reviewers are never removed, and a required reviewer is never demoted to optional. A dry run plans the reviewer calls too. The written pullRequest record carries reviewersAdded (and, on a dry run, reviewersPlanned)." +
+        " Optional per-PR requiredReviewers and optionalReviewers (emails, UPNs, identity ids or team names; not me) are added with `az repos pr reviewer add`, one call for each list: on a new pull request all of them, on an existing one only those not on it yet, plus any optional reviewer now declared required. " +
+        "Existing reviewers are matched by identity id or unique name, and a team by its display name only when it is qualified with this project ([Project]\\Team). Reviewers are never removed, and a required reviewer is never demoted. " +
+        "The az reply is read back: the pullRequest record's reviewersAdded lists each reviewer az resolved, with the required flag az reported; reviewersNotPromoted lists promotions az did not confirm; reviewersUnresolved lists names az returned no identity for. " +
+        "An unresolved reviewer or a failed reviewer call fails the method after every record is written, naming the pull request, the batch and what already landed. A dry run plans the reviewer calls; an existing pull request's record then carries reviewersPlanned, and a new one writes no record. " +
         "The pull request itself is opened through the REST API rather than `az repos pr create`, whose repeated --description flags keep only the last value.",
       arguments: CreatePullRequestsArgs,
       execute: async (
@@ -3014,6 +3113,7 @@ export const model = {
 
         const handles = [];
         const planned: ReturnType<typeof azCall>[] = [];
+        const failures: string[] = [];
         for (const want of args.pullRequests) {
           const source = ref(want.sourceBranch);
           const target = ref(want.targetBranch ?? "main");
@@ -3046,7 +3146,7 @@ export const model = {
             );
             // Judge reviewers against the listed PR, before any PATCH reply
             // replaces the record.
-            toAdd = reviewersToAdd(pr.reviewers, declared);
+            toAdd = reviewersToAdd(pr.reviewers, declared, proj);
             // Reconcile: a re-run after a failed completion-options PATCH
             // (or with changed options) still converges the existing PR.
             if (
@@ -3086,8 +3186,8 @@ export const model = {
                   { completionOptions },
                 ),
               ),
-              ...reviewerAddArgs("{pullRequestId}", declared, g).map((a) =>
-                azCall(a)
+              ...reviewerBatches("{pullRequestId}", declared, g).map((b) =>
+                azCall(b.args)
               ),
             );
             continue;
@@ -3118,34 +3218,81 @@ export const model = {
             });
             toAdd = declared;
           }
-          const reviewerCalls = reviewerAddArgs(
+          const batches = reviewerBatches(
             pr.pullRequestId as number,
             toAdd,
             g,
           );
+          const added: ReviewerOutcome[] = [];
+          const unresolved: ReviewerOutcome[] = [];
+          const notPromoted: string[] = [];
+          let reviewerError: string | undefined;
           if (args.dryRun) {
-            planned.push(...reviewerCalls.map((a) => azCall(a)));
+            planned.push(...batches.map((b) => azCall(b.args)));
           } else {
-            for (const call of reviewerCalls) {
-              await az(call, undefined, { signal: context.signal });
+            for (const batch of batches) {
+              const kind = batch.required ? "required" : "optional";
+              const names = batch.reviewers.map((r) => r.reviewer).join(", ");
+              let reply: unknown;
+              try {
+                reply = await az(batch.args, undefined, {
+                  signal: context.signal,
+                });
+              } catch (err) {
+                reviewerError =
+                  `pull request ${pr.pullRequestId}: adding the ${kind} reviewers (${names}) failed; already added: ${
+                    added.map((r) => r.reviewer).join(", ") || "none"
+                  }. ${err instanceof Error ? err.message : String(err)}`;
+                break;
+              }
+              const read = readReviewerReply(reply, batch.reviewers, proj);
+              added.push(...read.added);
+              unresolved.push(...read.unresolved);
+              notPromoted.push(...read.notPromoted);
             }
-            if (toAdd.length > 0) {
+            if (added.length > 0) {
               context.logger.info(
                 "Added reviewers to pull request {id}: {reviewers}",
                 {
                   id: pr.pullRequestId,
-                  reviewers: toAdd.map((r) => r.reviewer).join(", "),
+                  reviewers: added.map((r) =>
+                    `${r.reviewer} (${r.required ? "required" : "optional"})`
+                  ).join(", "),
                 },
               );
+            }
+            if (notPromoted.length > 0) {
+              context.logger.info(
+                "Not promoted to required on pull request {id} (az reported them optional): {reviewers}",
+                { id: pr.pullRequestId, reviewers: notPromoted.join(", ") },
+              );
+            }
+            if (!reviewerError && unresolved.length > 0) {
+              reviewerError =
+                `pull request ${pr.pullRequestId}: az did not resolve these reviewers to an identity: ${
+                  unresolved.map((r) => r.reviewer).join(", ")
+                }. Check each is an email, UPN, identity id or team name in this organization.`;
             }
           }
           pr = {
             ...pr,
-            reviewersAdded: args.dryRun ? [] : toAdd,
+            reviewersAdded: added,
+            ...(unresolved.length > 0
+              ? { reviewersUnresolved: unresolved }
+              : {}),
+            ...(notPromoted.length > 0
+              ? { reviewersNotPromoted: notPromoted }
+              : {}),
             ...(args.dryRun && toAdd.length > 0
-              ? { reviewersPlanned: toAdd }
+              ? {
+                reviewersPlanned: toAdd.map((r) => ({
+                  reviewer: r.reviewer,
+                  required: r.required,
+                })),
+              }
               : {}),
           };
+          if (reviewerError) failures.push(reviewerError);
           handles.push(
             await context.writeResource(
               "pullRequest",
@@ -3160,9 +3307,16 @@ export const model = {
             target: `${proj}/${args.repository}`,
             calls: planned,
             note:
-              "{pullRequestId} in each PATCH is the id the preceding POST returns.",
+              "{pullRequestId} in each PATCH and reviewer add is the id the preceding POST returns.",
           });
           handles.push(...plan.dataHandles);
+        }
+        if (failures.length > 0) {
+          throw new Error(
+            `createPullRequests wrote every pull request record, but reviewers did not converge on ${failures.length} of them: ${
+              failures.join(" | ")
+            }`,
+          );
         }
         return { dataHandles: handles };
       },

@@ -4,7 +4,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.13";
-import { model } from "./devops.ts";
+import { model, reviewerKeys, reviewersToAdd } from "./devops.ts";
 import {
   type AzReply,
   fail,
@@ -3700,9 +3700,25 @@ function reviewerValues(args: string[]): string[] {
   return out;
 }
 
+let idSeq = 0;
+/**
+ * What `az repos pr reviewer add` returns: one resolved identity per name,
+ * with the required flag of the call.
+ */
+function resolvedReply(args: string[]): AzReply {
+  const required = flag(args, "--required") === "true";
+  return ok(
+    reviewerValues(args).map((name) => ({
+      id: `00000000-0000-0000-0000-${String(++idSeq).padStart(12, "0")}`,
+      uniqueName: name,
+      isRequired: required,
+    })),
+  );
+}
+
 Deno.test("createPullRequests adds declared reviewers to a new PR with the exact argv", async () => {
   const az = fakeAz((args) => {
-    if (args[0] === "repos") return ok([]);
+    if (args[0] === "repos") return resolvedReply(args);
     const r = rest(args);
     if (r.method === "GET") return ok({ value: [] });
     return ok({ pullRequestId: 42 });
@@ -3753,13 +3769,10 @@ Deno.test("createPullRequests adds declared reviewers to a new PR with the exact
       ],
     ]);
     // Reviewers are added only after the PR exists and its options are set.
-    assertEquals(az.calls.map((c) => c[0] === "rest" ? rest(c).method : c[0]), [
-      "GET",
-      "POST",
-      "PATCH",
-      "repos",
-      "repos",
-    ]);
+    assertEquals(
+      az.calls.map((c) => c[0] === "rest" ? rest(c).method : c[0]),
+      ["GET", "POST", "PATCH", "repos", "repos"],
+    );
     // The POST body is unchanged: reviewers do not ride on the REST create.
     assertEquals(
       Object.keys(mutations(az.calls)[0].body as object).sort(),
@@ -3771,6 +3784,7 @@ Deno.test("createPullRequests adds declared reviewers to a new PR with the exact
       { reviewer: "Platform Team", required: true },
       { reviewer: "bob@example.com", required: false },
     ]);
+    assertEquals(writes[0].data.reviewersUnresolved, undefined);
   } finally {
     az.restore();
   }
@@ -3783,22 +3797,29 @@ Deno.test("createPullRequests re-run adds only the missing reviewers and never d
     reviewers: [
       // Already required; declared optional below: must stay required.
       {
+        id: "00000000-0000-0000-0000-0000000000a1",
         uniqueName: "Alice@Example.com",
         displayName: "Alice Example",
         isRequired: true,
       },
       // Already optional; declared optional: nothing to do.
-      { uniqueName: "bob@example.com", displayName: "Bob Example" },
-      // Optional team, declared required: promoted.
       {
+        id: "00000000-0000-0000-0000-0000000000b2",
+        uniqueName: "bob@example.com",
+        displayName: "Bob Example",
+      },
+      // Optional team in this project, declared required: promoted.
+      {
+        id: "00000000-0000-0000-0000-0000000000c3",
         uniqueName: "vstfs:///Classification/TeamProject/0",
         displayName: "[Proj]\\Platform Team",
+        isContainer: true,
         isRequired: false,
       },
     ],
   };
   const az = fakeAz((args) =>
-    args[0] === "repos" ? ok([]) : ok({ value: [existing] })
+    args[0] === "repos" ? resolvedReply(args) : ok({ value: [existing] })
   );
   try {
     const { context, writes } = fakeContext(G);
@@ -3836,6 +3857,7 @@ Deno.test("createPullRequests re-run adds only the missing reviewers and never d
       { reviewer: "carol@example.com", required: true },
       { reviewer: "dave@example.com", required: false },
     ]);
+    assertEquals(writes[0].data.reviewersNotPromoted, undefined);
   } finally {
     az.restore();
   }
@@ -3872,9 +3894,192 @@ Deno.test("createPullRequests re-run with every reviewer present makes no review
   }
 });
 
+Deno.test("reviewerKeys matches by id and unique name, and a team only when qualified with this project", () => {
+  const person = {
+    id: "00000000-0000-0000-0000-0000000000A1",
+    uniqueName: "alice@example.com",
+    displayName: "Alice Example",
+  };
+  assertEquals(reviewerKeys(person, "Proj"), [
+    "00000000-0000-0000-0000-0000000000a1",
+    "alice@example.com",
+  ]);
+  const team = {
+    id: "00000000-0000-0000-0000-0000000000c3",
+    displayName: "[Proj]\\Platform Team",
+    isContainer: true,
+  };
+  assertEquals(reviewerKeys(team, "proj"), [
+    "00000000-0000-0000-0000-0000000000c3",
+    "[proj]\\platform team",
+    "platform team",
+  ]);
+  // Same team name in another project: only its id answers.
+  assertEquals(reviewerKeys(team, "Other"), [
+    "00000000-0000-0000-0000-0000000000c3",
+  ]);
+  // A bare display name is never a key.
+  assertEquals(
+    reviewerKeys({ displayName: "Platform Team", isContainer: true }, "Proj"),
+    [],
+  );
+});
+
+Deno.test("reviewersToAdd: GUID declarations match, other-project teams and bare display names do not", () => {
+  const existing = [
+    {
+      id: "00000000-0000-0000-0000-0000000000a1",
+      uniqueName: "alice@example.com",
+      isRequired: true,
+    },
+    {
+      id: "00000000-0000-0000-0000-0000000000c3",
+      displayName: "[Other]\\Platform Team",
+      isContainer: true,
+      isRequired: true,
+    },
+    { id: "00000000-0000-0000-0000-0000000000d4", displayName: "Ops Team" },
+  ];
+  const toAdd = reviewersToAdd(existing, [
+    { reviewer: "00000000-0000-0000-0000-0000000000A1", required: true },
+    { reviewer: "Platform Team", required: true },
+    { reviewer: "Ops Team", required: false },
+  ], "Proj");
+  assertEquals(toAdd.map((r) => r.reviewer), ["Platform Team", "Ops Team"]);
+});
+
+Deno.test("createPullRequests records an unconfirmed promotion as not promoted", async () => {
+  const existing = {
+    pullRequestId: 7,
+    completionOptions: { deleteSourceBranch: true, mergeStrategy: "squash" },
+    reviewers: [{
+      id: "00000000-0000-0000-0000-0000000000a1",
+      uniqueName: "alice@example.com",
+      isRequired: false,
+    }],
+  };
+  const az = fakeAz((args) =>
+    args[0] === "repos"
+      ? ok([{
+        id: "00000000-0000-0000-0000-0000000000a1",
+        uniqueName: "alice@example.com",
+        isRequired: false,
+      }])
+      : ok({ value: [existing] })
+  );
+  try {
+    const { context, writes } = fakeContext(G);
+    await run(model, "createPullRequests", {
+      repository: "My Repo",
+      dryRun: false,
+      pullRequests: [{
+        sourceBranch: "feat/x",
+        title: "T",
+        requiredReviewers: ["alice@example.com"],
+      }],
+    }, context);
+    assertEquals(flag(reviewerCalls(az.calls)[0], "--required"), "true");
+    assertEquals(writes[0].data.reviewersAdded, [
+      { reviewer: "alice@example.com", required: false },
+    ]);
+    assertEquals(writes[0].data.reviewersNotPromoted, ["alice@example.com"]);
+  } finally {
+    az.restore();
+  }
+});
+
+Deno.test("createPullRequests fails for a reviewer az returns no identity for, after writing the record", async () => {
+  const az = fakeAz((args) => {
+    if (args[0] === "repos") {
+      return ok([
+        {
+          id: "00000000-0000-0000-0000-0000000000b2",
+          uniqueName: "bob@example.com",
+          isRequired: true,
+        },
+        { id: null, uniqueName: "nobody@example.com", isRequired: true },
+      ]);
+    }
+    const r = rest(args);
+    if (r.method === "GET") return ok({ value: [] });
+    return ok({ pullRequestId: 42 });
+  });
+  try {
+    const { context, writes } = fakeContext(G);
+    await assertRejects(
+      () =>
+        run(model, "createPullRequests", {
+          repository: "R",
+          dryRun: false,
+          pullRequests: [{
+            sourceBranch: "a",
+            title: "t",
+            requiredReviewers: ["bob@example.com", "nobody@example.com"],
+          }],
+        }, context),
+      Error,
+      "pull request 42: az did not resolve these reviewers to an identity: nobody@example.com",
+    );
+    assertEquals(writes.map((w) => [w.spec, w.name]), [["pullRequest", "42"]]);
+    assertEquals(writes[0].data.reviewersAdded, [
+      { reviewer: "bob@example.com", required: true },
+    ]);
+    assertEquals(writes[0].data.reviewersUnresolved, [
+      { reviewer: "nobody@example.com", required: true },
+    ]);
+  } finally {
+    az.restore();
+  }
+});
+
+Deno.test("createPullRequests: required batch lands, optional batch fails; record kept, error names both", async () => {
+  const az = fakeAz((args) => {
+    if (args[0] === "repos") {
+      return flag(args, "--required") === "true"
+        ? resolvedReply(args)
+        : fail("ERROR: could not resolve identity");
+    }
+    const r = rest(args);
+    if (r.method === "GET") return ok({ value: [] });
+    return ok({ pullRequestId: 42 });
+  });
+  try {
+    const { context, writes } = fakeContext(G);
+    const err = await assertRejects(
+      () =>
+        run(model, "createPullRequests", {
+          repository: "R",
+          dryRun: false,
+          pullRequests: [{
+            sourceBranch: "a",
+            title: "t",
+            requiredReviewers: ["alice@example.com"],
+            optionalReviewers: ["nobody@example.com", "bob@example.com"],
+          }],
+        }, context),
+      Error,
+    );
+    const msg = (err as Error).message;
+    assertStringIncludes(msg, "pull request 42");
+    assertStringIncludes(
+      msg,
+      "adding the optional reviewers (nobody@example.com, bob@example.com) failed",
+    );
+    assertStringIncludes(msg, "already added: alice@example.com");
+    assertStringIncludes(msg, "could not resolve identity");
+    assertEquals(reviewerCalls(az.calls).length, 2);
+    assertEquals(writes.map((w) => [w.spec, w.name]), [["pullRequest", "42"]]);
+    assertEquals(writes[0].data.reviewersAdded, [
+      { reviewer: "alice@example.com", required: true },
+    ]);
+  } finally {
+    az.restore();
+  }
+});
+
 Deno.test("gate: createPullRequests dry run plans reviewer adds and sends no write", async () => {
   const az = fakeAz((args) => {
-    if (args[0] === "repos") return ok([]);
+    if (args[0] === "repos") return resolvedReply(args);
     const r = rest(args);
     if (
       r.uri.includes("sourceRefName=" + encodeURIComponent("refs/heads/old"))
@@ -3927,9 +4132,11 @@ Deno.test("gate: createPullRequests dry run plans reviewer adds and sends no wri
     assertEquals(flag(planned[1], "--id"), "9");
     assertEquals(reviewerValues(planned[1]), ["alice@example.com"]);
     assertEquals(flag(planned[1], "--required"), "true");
-    const prRecord = writes.find((w) => w.spec === "pullRequest")!;
-    assertEquals(prRecord.data.reviewersAdded, []);
-    assertEquals(prRecord.data.reviewersPlanned, [
+    // The new PR writes no record on a dry run; the existing one does.
+    const prRecords = writes.filter((w) => w.spec === "pullRequest");
+    assertEquals(prRecords.map((w) => w.name), ["9"]);
+    assertEquals(prRecords[0].data.reviewersAdded, []);
+    assertEquals(prRecords[0].data.reviewersPlanned, [
       { reviewer: "alice@example.com", required: true },
     ]);
   } finally {
@@ -3937,56 +4144,31 @@ Deno.test("gate: createPullRequests dry run plans reviewer adds and sends no wri
   }
 });
 
-Deno.test("createPullRequests rejects empty and flag-shaped reviewers before any call", async () => {
+Deno.test("createPullRequests rejects empty, flag-shaped, @file-shaped and 'me' reviewers before any call", async () => {
   const az = fakeAz(() => ok({ value: [] }));
   try {
     const { context } = fakeContext(G);
-    for (
-      const bad of [
-        { requiredReviewers: [""] },
-        { optionalReviewers: ["   "] },
-        { requiredReviewers: ["--debug"] },
-        { optionalReviewers: [42] },
-      ]
-    ) {
-      await assertRejects(() =>
+    const cases: Array<[Record<string, unknown>, string | undefined]> = [
+      [{ requiredReviewers: [""] }, "non-empty"],
+      [{ optionalReviewers: ["   "] }, "non-empty"],
+      [{ requiredReviewers: ["--debug"] }, "must not start with '-'"],
+      [{ optionalReviewers: [42] }, undefined],
+      [{ requiredReviewers: ["@reviewers.txt"] }, "file reference"],
+      [{ optionalReviewers: ["@-"] }, "file reference"],
+      [{ requiredReviewers: ["x=@secrets.txt"] }, "file reference"],
+      [{ optionalReviewers: ["Me"] }, "'me' is not accepted"],
+    ];
+    for (const [bad, text] of cases) {
+      const err = await assertRejects(() =>
         run(model, "createPullRequests", {
           repository: "R",
           dryRun: false,
           pullRequests: [{ sourceBranch: "a", title: "t", ...bad }],
         }, context)
       );
+      if (text) assertStringIncludes(String(err), text);
     }
     assertEquals(az.calls.length, 0);
-  } finally {
-    az.restore();
-  }
-});
-
-Deno.test("createPullRequests surfaces a reviewer-add failure", async () => {
-  const az = fakeAz((args) => {
-    if (args[0] === "repos") return fail("ERROR: could not resolve identity");
-    const r = rest(args);
-    if (r.method === "GET") return ok({ value: [] });
-    return ok({ pullRequestId: 42 });
-  });
-  try {
-    const { context, writes } = fakeContext(G);
-    await assertRejects(
-      () =>
-        run(model, "createPullRequests", {
-          repository: "R",
-          dryRun: false,
-          pullRequests: [{
-            sourceBranch: "a",
-            title: "t",
-            requiredReviewers: ["nobody@example.com"],
-          }],
-        }, context),
-      Error,
-      "could not resolve identity",
-    );
-    assertEquals(writes.length, 0);
   } finally {
     az.restore();
   }

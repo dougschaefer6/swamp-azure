@@ -124,7 +124,8 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
-      description: "No change to this model.",
+      description:
+        "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

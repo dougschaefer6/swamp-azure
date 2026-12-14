@@ -15,8 +15,10 @@ import {
 import {
   abortableSleep,
   armRequest,
+  assertNoAzFileExpansion,
   az,
   azCall,
+  azFileExpansionHazard,
   diffDesired,
   graphRequest,
   httpCall,
@@ -507,4 +509,64 @@ Deno.test("pollUntilReady and abortableSleep stop when the signal aborts", async
   await assertRejects(() => p, Error, "cancelled");
   assertEquals(n, 1);
   await assertRejects(() => abortableSleep(10, ctl.signal), Error, "cancelled");
+});
+
+Deno.test("azFileExpansionHazard mirrors az's @file expansion rule", () => {
+  // az reads a file when the argument (or the part after its first '=')
+  // starts with '@' and has something after it; '@-' reads stdin.
+  for (const a of ["@file.txt", "@-", "x=@file", "--value=@/tmp/k"]) {
+    assert(azFileExpansionHazard(a), a);
+  }
+  for (
+    const a of [
+      "alice@example.com",
+      "@",
+      "x=@",
+      "a=b=@c",
+      '{"x":"y"}',
+      "plain",
+      "",
+    ]
+  ) {
+    assert(!azFileExpansionHazard(a), a);
+  }
+});
+
+Deno.test("az refuses an @file-shaped argument before spawning, naming the flag not the value", async () => {
+  const az1 = fakeAz(() => ok({}));
+  try {
+    const err = await assertRejects(
+      () => az(["keyvault", "secret", "set", "--value", "@/home/u/.ssh/id"]),
+      Error,
+      "the value of --value starts with '@'",
+    );
+    assert(!(err as Error).message.includes(".ssh"));
+    await assertRejects(
+      () => az(["group", "create", "--tags", "k=@secret.txt"]),
+      Error,
+      "the value of --tags",
+    );
+    await assertRejects(
+      () => az(["group", "show", "--name=@f"]),
+      Error,
+      "the inline value of --name",
+    );
+    assertEquals(az1.calls.length, 0);
+    // An email-shaped value is untouched.
+    await az([
+      "repos",
+      "pr",
+      "reviewer",
+      "add",
+      "--reviewers",
+      "a@example.com",
+    ]);
+    assertEquals(az1.calls.length, 1);
+  } finally {
+    az1.restore();
+  }
+});
+
+Deno.test("assertNoAzFileExpansion accepts a clean argv", () => {
+  assertNoAzFileExpansion(["rest", "--body", '{"title":"a=b"}']);
 });
