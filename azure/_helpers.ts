@@ -791,11 +791,19 @@ const REDACTED = "<redacted>";
  * value after any secret-bearing flag (`--admin-password`, `--secret`,
  * `--shared-key`, `--account-key`, ...) replaced by `<redacted>`, every value
  * after a list flag such as `--scripts` redacted, and SAS signatures scrubbed,
- * so a plan never stores a credential.
+ * so a plan never stores a credential. An argument az would read as an
+ * `@file` reference is refused here too ({@link assertNoAzFileExpansion}), so
+ * a dry run fails the same way the live call would.
  */
-export function azCall(args: string[], subscriptionId?: string): PlannedCall {
+export function azCall(
+  args: string[],
+  subscriptionId?: string,
+  fileExpansionExempt?: [number, number],
+): PlannedCall {
   const full = [...args, "--output", "json"];
   if (subscriptionId) full.push("--subscription", subscriptionId);
+  // A plan shows the refusal the live call would hit.
+  assertNoAzFileExpansion(full, fileExpansionExempt);
   let inList = false;
   const redacted = full.map((a, i) => {
     const eq = /^(--[A-Za-z0-9-]+)=(.*)$/s.exec(a);

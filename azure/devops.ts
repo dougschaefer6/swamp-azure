@@ -783,9 +783,10 @@ export function reviewerBatches(
 
 /**
  * Read the identities `az repos pr reviewer add` returned for one batch. Each
- * declared name is paired with the reply entry whose keys
- * ({@link reviewerKeys}) include it, or, when the reply has exactly one entry
- * per name, with the entry at its position. A name with no entry, or whose
+ * declared name is first paired with the reply entry whose keys
+ * ({@link reviewerKeys}) include it; then, when the reply has exactly one entry
+ * per name, a name still unpaired takes the entry at its own position if no
+ * key match claimed that entry. A name with no entry, or whose
  * entry has no identity id, is unresolved. `required` is what the reply says
  * (`isRequired`), not what was asked; a promotion the reply does not confirm
  * is listed in `notPromoted`.
@@ -805,10 +806,28 @@ export function readReviewerReply(
   const added: ReviewerOutcome[] = [];
   const unresolved: ReviewerOutcome[] = [];
   const notPromoted: string[] = [];
-  batch.forEach((d, i) => {
+  // Key matches claim their entries first; only then are the remaining names
+  // paired by position, and only with entries no key match claimed.
+  const claimed = new Set<number>();
+  const paired: Array<Record<string, unknown> | undefined> = batch.map((d) => {
     const key = d.reviewer.toLowerCase();
-    const entry = entries.find((e) => reviewerKeys(e, project).includes(key)) ??
-      (entries.length === batch.length ? entries[i] : undefined);
+    const at = entries.findIndex((e, j) =>
+      !claimed.has(j) && reviewerKeys(e, project).includes(key)
+    );
+    if (at === -1) return undefined;
+    claimed.add(at);
+    return entries[at];
+  });
+  if (entries.length === batch.length) {
+    batch.forEach((_d, i) => {
+      if (paired[i] === undefined && !claimed.has(i)) {
+        claimed.add(i);
+        paired[i] = entries[i];
+      }
+    });
+  }
+  batch.forEach((d, i) => {
+    const entry = paired[i];
     const id = entry?.id;
     if (!entry || typeof id !== "string" || id.trim() === "") {
       unresolved.push({ reviewer: d.reviewer, required: d.required });

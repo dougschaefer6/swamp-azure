@@ -158,6 +158,40 @@ Deno.test("getAssignment validates name and surfaces not-found", async () => {
   }
 });
 
+Deno.test("createAssignment refuses params that are not a JSON object, such as a file path", async () => {
+  const az = fakeAz(() => ok({ name: "Require-Tags", id: "a-id" }));
+  try {
+    const { context } = fakeContext();
+    for (
+      const params of [
+        "/home/user/.azure/accessTokens.json",
+        "params.json",
+        "[1,2]",
+        "null",
+        '"text"',
+        "{not json",
+      ]
+    ) {
+      for (const dryRun of [true, false]) {
+        await assertRejects(
+          () =>
+            run(model, "createAssignment", {
+              name: "Require-Tags",
+              policy: "require-tag-def",
+              params,
+              dryRun,
+            }, context),
+          Error,
+          "params must be a JSON object",
+        );
+      }
+    }
+    assertEquals(az.calls.length, 0);
+  } finally {
+    az.restore();
+  }
+});
+
 Deno.test("createAssignment builds the full argv at a resource group", async () => {
   const az = fakeAz(() => ok({ name: "Require-Tags", id: "a-id" }));
   try {

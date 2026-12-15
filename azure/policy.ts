@@ -15,6 +15,16 @@ import {
 } from "./_helpers.ts";
 
 // Raw Azure Policy record: declared fields are the ones read by this extension and its workflows; the rest of the payload is kept verbatim.
+/** True when `s` parses as a JSON object (not null, not an array). */
+function isJsonObject(s: string): boolean {
+  try {
+    const v = JSON.parse(s);
+    return v !== null && typeof v === "object" && !Array.isArray(v);
+  } catch {
+    return false;
+  }
+}
+
 const AssignmentSchema = z
   .object({
     id: z.string().optional(),
@@ -90,8 +100,11 @@ const CreateAssignmentArgs = z.object({
     .describe("Default enforces; DoNotEnforce audits without blocking"),
   params: z
     .string()
+    .refine(isJsonObject, "params must be a JSON object")
     .optional()
-    .describe("Policy parameters as a JSON string"),
+    .describe(
+      "Policy parameters as a JSON object string. A file path is refused: az reads a dict-typed value that names an existing file and can echo its contents in an error.",
+    ),
   dryRun: DryRunArg,
   confirm: ConfirmArg.describe(
     "Required (with dryRun false) when enforcementMode is DoNotEnforce: on an existing assignment that switches enforcement off. Not needed otherwise.",
@@ -202,7 +215,7 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description:
-        "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+        "No change to methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request. createAssignment now accepts params only as a JSON object: az read a dict-typed value naming an existing file as that file.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -570,3 +570,23 @@ Deno.test("az refuses an @file-shaped argument before spawning, naming the flag 
 Deno.test("assertNoAzFileExpansion accepts a clean argv", () => {
   assertNoAzFileExpansion(["rest", "--body", '{"title":"a=b"}']);
 });
+
+Deno.test("azCall refuses an @file-shaped argument so a dry run fails like the live call", () => {
+  let err: unknown;
+  try {
+    azCall(["group", "create", "--name", "@names.txt"], "sub");
+  } catch (e) {
+    err = e;
+  }
+  assert(err instanceof Error);
+  assertStringIncludes(err.message, "the value of --name starts with '@'");
+  // The exemption range skips only the positions it names.
+  const call = azCall(
+    ["vm", "run-command", "invoke", "--scripts", "@echo off"],
+    undefined,
+    [4, 5],
+  );
+  assert(Array.isArray(call.args));
+  // An email-shaped value plans normally.
+  azCall(["repos", "pr", "reviewer", "add", "--reviewers", "a@example.com"]);
+});

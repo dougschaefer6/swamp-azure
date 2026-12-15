@@ -4,7 +4,12 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.13";
-import { model, reviewerKeys, reviewersToAdd } from "./devops.ts";
+import {
+  model,
+  readReviewerReply,
+  reviewerKeys,
+  reviewersToAdd,
+} from "./devops.ts";
 import {
   type AzReply,
   fail,
@@ -4172,4 +4177,44 @@ Deno.test("createPullRequests rejects empty, flag-shaped, @file-shaped and 'me' 
   } finally {
     az.restore();
   }
+});
+
+Deno.test("readReviewerReply: key matches claim entries first, position pairs only the rest", () => {
+  // The reply comes back reordered: the team entry (no matching key for its
+  // declared bare name in another project) sits where alice was asked.
+  const reply = [
+    {
+      id: "00000000-0000-0000-0000-0000000000c3",
+      displayName: "[Other]\\Platform Team",
+      isRequired: true,
+    },
+    {
+      id: "00000000-0000-0000-0000-0000000000a1",
+      uniqueName: "alice@example.com",
+      isRequired: true,
+    },
+  ];
+  const read = readReviewerReply(reply, [
+    { reviewer: "alice@example.com", required: true },
+    { reviewer: "Platform Team", required: true },
+  ], "Proj");
+  // alice claims entry 1 by key; Platform Team may not take entry 1 by
+  // position, and pairs with the unclaimed entry 0 only if it is at its own
+  // position — it is not, so it is unresolved rather than mis-attributed.
+  assertEquals(read.added, [{ reviewer: "alice@example.com", required: true }]);
+  assertEquals(read.unresolved, [{
+    reviewer: "Platform Team",
+    required: true,
+  }]);
+
+  // Same reply in request order: position pairs the unmatched name.
+  const inOrder = readReviewerReply([reply[1], reply[0]], [
+    { reviewer: "alice@example.com", required: true },
+    { reviewer: "Platform Team", required: true },
+  ], "Proj");
+  assertEquals(inOrder.added.map((r) => r.reviewer), [
+    "alice@example.com",
+    "Platform Team",
+  ]);
+  assertEquals(inOrder.unresolved, []);
 });

@@ -266,11 +266,20 @@ The Azure CLI replaces any argument that starts with `@` (or whose part after
 its first `=` does) with the contents of the file it names, and `@-` with stdin.
 I don't want a value passed into one of these methods to make az read a local
 file into a request, so every az call refuses such an argument before az starts,
-and the error names the flag rather than echoing the value. That means a
-password, tag value, TXT record or description can't begin with `@` (or have
-`=@` right after its first `=`) when it goes through az. The one exception is
-`azure-vm` runCommand's script lines, since PowerShell (`$h=@{...}`) and batch
-(`@echo off`) put `@` there legitimately.
+and a dry run refuses it the same way when it builds the plan. The error names
+the flag rather than echoing the value. These forms are refused:
+
+- a value that starts with `@`, such as a password, tag value, TXT record or
+  description
+- a value with `@` right after its first `=`, such as a `k=@v` tag or field
+- compact WIQL macros in a query or field value, such as
+  `[System.AssignedTo]=@Me` or `[System.ChangedDate]>=@today`; write them with a
+  space instead (`= @Me`, `>= @today`), which WIQL accepts and az leaves alone
+
+The one exception is `azure-vm` runCommand's script lines, since PowerShell
+(`$h=@{...}`) and batch (`@echo off`) put `@` there legitimately. Separately,
+azure-policy createAssignment only accepts `params` as a JSON object, because az
+reads a dict-typed value that names an existing file.
 
 ## Method Reference
 
