@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "npm:zod@4.3.6";
 import {
+  asAzOpts,
   az,
   azCall,
+  type AzOptions,
+  azOpts,
   type AzureCheckContext,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -264,7 +267,7 @@ async function azListPaged(
   baseArgs: string[],
   maxResults: number,
   subscriptionId: string | undefined,
-  signal: AbortSignal | undefined,
+  signal: AbortSignal | AzOptions | undefined,
 ): Promise<
   {
     items: Array<Record<string, unknown>>;
@@ -283,9 +286,10 @@ async function azListPaged(
       "--show-next-marker",
     ];
     if (marker) a.push("--marker", marker);
-    const page = ((await az(a, subscriptionId, { signal })) ?? []) as Array<
-      Record<string, unknown>
-    >;
+    const page =
+      ((await az(a, subscriptionId, asAzOpts(signal))) ?? []) as Array<
+        Record<string, unknown>
+      >;
     marker = undefined;
     for (const e of page) {
       if (e && typeof e === "object" && "nextMarker" in e && !("name" in e)) {
@@ -445,7 +449,7 @@ const DeleteArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-storage-account",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -466,6 +470,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -532,11 +543,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const accounts = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const accounts =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} storage accounts", {
           count: accounts.length,
@@ -575,7 +585,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "storageAccount",
@@ -607,7 +617,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "storageAccount",
@@ -681,7 +691,7 @@ export const model = {
               rg,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           );
         const { dataHandles } = await convergeCreate(context, args, {
           method: "create",
@@ -711,8 +721,7 @@ export const model = {
             }),
           },
           calls: [azCall(cmdArgs, g.subscriptionId)],
-          write: () =>
-            az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          write: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           reread: show,
           childConfig:
             "its containers, network rules, blob service properties and keys",
@@ -759,8 +768,7 @@ export const model = {
             upd.push(...tagSetArgs(diff));
             return {
               calls: [azCall(upd, g.subscriptionId)],
-              write: () =>
-                az(upd, g.subscriptionId, { signal: context.signal }),
+              write: () => az(upd, g.subscriptionId, azOpts(context)),
             };
           },
           persist: (record) =>
@@ -795,7 +803,7 @@ export const model = {
           ],
           args.maxResults,
           g.subscriptionId,
-          context.signal,
+          azOpts(context),
         );
         const containers = listed.items;
 
@@ -861,7 +869,7 @@ export const model = {
           cmdArgs,
           args.maxResults,
           g.subscriptionId,
-          context.signal,
+          azOpts(context),
         );
         const blobs = listed.items;
         if (listed.truncated) {
@@ -959,7 +967,7 @@ export const model = {
               "login",
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as { exists?: boolean } | null;
           replaces = Boolean(ex?.exists);
           if (replaces) {
@@ -995,7 +1003,7 @@ export const model = {
           },
         );
 
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         // Re-list so the stored blob inventory reflects the new artifact.
         const listed = await azListPaged(
@@ -1012,7 +1020,7 @@ export const model = {
           ],
           LIST_PAGE,
           g.subscriptionId,
-          context.signal,
+          azOpts(context),
         );
         const blobs = listed.items;
 
@@ -1095,14 +1103,12 @@ export const model = {
             note: "No container was created and no SAS was issued.",
           });
         }
-        const created = (await az(createArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as {
-          created?: boolean;
-        } | null;
-        const sas = (await az(sasArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as string;
+        const created =
+          (await az(createArgs, g.subscriptionId, azOpts(context))) as {
+            created?: boolean;
+          } | null;
+        const sas =
+          (await az(sasArgs, g.subscriptionId, azOpts(context))) as string;
         if (typeof sas !== "string" || !sas.includes("sig=")) {
           throw new Error("generate-sas returned no signature");
         }
@@ -1167,7 +1173,7 @@ export const model = {
             const current = await az(
               ["storage", "container", "legal-hold", "show", ...base],
               g.subscriptionId,
-              { signal: context.signal },
+              azOpts(context),
             );
             return await writePlannedChange(context, {
               method: "legalHold",
@@ -1177,12 +1183,12 @@ export const model = {
               current,
             });
           }
-          await az(holdArgs, g.subscriptionId, { signal: context.signal });
+          await az(holdArgs, g.subscriptionId, azOpts(context));
         }
         const state = (await az(
           ["storage", "container", "legal-hold", "show", ...base],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as { hasLegalHold?: boolean; tags?: { tag?: string }[] } | null;
         const tags = (state?.tags ?? []).map((t) => String(t.tag ?? ""))
           .filter(Boolean);
@@ -1239,7 +1245,7 @@ export const model = {
             "login",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const { bytes, sha256 } = await hashFile(args.file);
         const handle = await context.writeResource(
@@ -1286,7 +1292,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "blobServiceProperties",
@@ -1381,7 +1387,7 @@ export const model = {
               rg,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown>;
           return await writePlannedChange(context, {
             method: "setBlobDataProtection",
@@ -1393,12 +1399,11 @@ export const model = {
           });
         }
 
-        const p = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Record<
-          string,
-          unknown
-        >;
+        const p =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Record<
+            string,
+            unknown
+          >;
         context.logger.info(
           "Set blob data protection on {account}: {changed}",
           {
@@ -1444,7 +1449,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Deleted storage account {name}", {
           name: args.name,
@@ -1462,6 +1467,7 @@ export const model = {
       execute: async (context: AzureCheckContext) => {
         try {
           await az(["account", "show"], context.globalArgs.subscriptionId, {
+            ...azOpts(context),
             timeoutMs: 60_000,
           });
           return { pass: true };

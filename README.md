@@ -6,15 +6,18 @@ Policy, Defender for Cloud, Entra ID directory, monitoring, DNS, DevOps, Azure
 AI Foundry (accounts, model deployments, projects, quota), AI Search, Cosmos DB,
 PostgreSQL Flexible Server, Static Web Apps, Service Bus, Event Grid, Recovery
 Services, Log Analytics, subscription-wide topology visualization, and the Azure
-AI Vision Face REST API for identity-aware room workflows. Most methods run
-through the Azure CLI as a subprocess, so authentication delegates to whatever
-`az login` session is active on the machine and there is nothing proprietary
-sitting between you and your subscription. Where the CLI covers an API poorly
-(Cost Management, Resource Graph, Advisor, Consumption, some Microsoft Graph
-calls), the model calls the REST API directly with a token taken from that same
-`az login` session. `azure-face` is the one data-plane type that does not use
-the session at all: it is authenticated by a per-resource subscription key
-supplied via vault (see Setup below).
+AI Vision Face REST API for identity-aware room workflows. By default methods
+run through the Azure CLI as a subprocess, so authentication delegates to
+whatever `az login` session is active on the machine and there is nothing
+proprietary sitting between you and your subscription. Where the CLI covers an
+API poorly (Cost Management, Resource Graph, Advisor, Consumption, some
+Microsoft Graph calls), the model calls the REST API directly. Every model can
+also run on the REST APIs instead of the CLI, with a service principal or
+managed identity in place of `az login`, which suits a server or a container
+with no CLI installed; see [CLI or REST API](#cli-or-rest-api) below.
+`azure-face` is the one data-plane type that does not use either: it is
+authenticated by a per-resource subscription key supplied via vault (see Setup
+below).
 
 Container Apps, Container Apps Jobs, and Azure Container Registry are covered by
 the companion extension
@@ -88,6 +91,123 @@ the full method list for every type is in the
 | `azure-log-analytics-workspace`  | Log Analytics workspace inventory (read-only)                                                                                                                                           |
 | `azure-network-interface`        | Network interface inventory (read-only)                                                                                                                                                 |
 | `azure-cost`                     | Actual billed spend and cost optimization: Cost Management queries, VM utilization evidence, network-spend auditing, orphan sweeps, and Advisor/reservation recommendations (read-only) |
+
+## CLI or REST API
+
+Every model accepts a `backend` global argument that decides how it talks to
+Azure, and an `auth` argument that decides where its REST calls get a token. The
+defaults (`backend: cli`, `auth: auto`) behave exactly as earlier releases did
+for anyone with an `az login` session, so an existing definition needs no
+change. I added the REST backend for hosts where the CLI is the wrong dependency
+(a server, a container, an unattended schedule) and kept the CLI backend because
+some environments depend on it: a corporate proxy whose CA bundle the CLI
+already trusts, a sovereign or Azure Stack profile set with `az cloud set`,
+Conditional Access step-up challenges the CLI handles, or a security team that
+has approved the CLI and nothing else.
+
+| Global argument | Default  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend`       | `cli`    | `cli` runs the az CLI. `api` answers the same read commands from the Azure REST APIs.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `auth`          | `auto`   | `az-cli` borrows the `az login` session's token. `client-secret` uses a service principal. `workload-identity` uses Entra workload identity federation as AKS injects it. `managed-identity` uses the host's identity (App Service, Container Apps, or a VM). `token` uses a ready Resource Manager token. `auto` means `az-cli` on the `cli` backend; on the `api` backend it picks the first source configured, in the order `token`, `client-secret`, `workload-identity`, `managed-identity` (App Service and Container Apps only), `az-cli`. |
+| `cloud`         | detected | `AzureCloud`, `AzureUSGovernment` or `AzureChinaCloud`. With `az-cli` auth it follows `az cloud show`; otherwise it follows `AZURE_AUTHORITY_HOST` if set, and defaults to `AzureCloud`.                                                                                                                                                                                                                                                                                                                                                          |
+| `tenantId`      | none     | Tenant for `client-secret` auth; falls back to `AZURE_TENANT_ID`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `clientId`      | none     | App ID for `client-secret`, or a user-assigned identity's client ID; falls back to `AZURE_CLIENT_ID`.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `clientSecret`  | none     | Sensitive. Wire it from a vault; falls back to `AZURE_CLIENT_SECRET`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `accessToken`   | none     | Sensitive. A Resource Manager token for `token` auth; falls back to `AZURE_ACCESS_TOKEN`.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+A definition for a host with no CLI looks like this:
+
+```yaml
+globalArguments:
+  subscriptionId: ${{ vault.get('azure', 'SUBSCRIPTION_ID') }}
+  backend: api
+  auth: client-secret
+  tenantId: ${{ vault.get('azure', 'TENANT_ID') }}
+  clientId: ${{ vault.get('azure', 'CLIENT_ID') }}
+  clientSecret: ${{ vault.get('azure', 'CLIENT_SECRET') }}
+```
+
+On the `cli` backend, `auto` always means the `az login` session, so the REST
+calls a CLI-backed method makes (Cost Management, Resource Graph, Microsoft
+Graph) run as the same identity as its az commands, whatever `AZURE_*` variables
+the host happens to carry. Set `auth` explicitly to run those REST calls as a
+service principal instead. Managed identity covers App Service, Container Apps
+and VMs, although `auto` only detects the first two, so a VM needs
+`auth: managed-identity` set explicitly (probing the VM metadata endpoint from
+every host would make each run on a laptop wait on a timeout).
+`workload-identity` reads the `AZURE_FEDERATED_TOKEN_FILE`, `AZURE_TENANT_ID`
+and `AZURE_CLIENT_ID` that the AKS workload identity webhook injects.
+Certificate credentials, GitHub Actions OIDC and Azure Arc's challenge-file flow
+are not implemented; use `client-secret` or `az-cli` there. Outside Azure
+public, set `cloud` (or `AZURE_AUTHORITY_HOST`) whenever `auth` is not `az-cli`,
+because a service principal or managed identity has no CLI profile to read the
+cloud from.
+
+I verified the `az-cli` and `token` paths against a live subscription, including
+a run with no az CLI reachable. The service principal, workload identity and
+managed identity paths follow Microsoft's documented requests and are covered by
+unit tests against fake endpoints, but I have not yet run them against a live
+tenant, so treat a first run on one of those as the real test.
+
+Tokens from a service principal, a workload or managed identity, or
+`accessToken` are cached in memory per credential until five minutes before they
+expire, and a request answered 401 drops the cache and retries once with a fresh
+token. Tokens are only ever sent to the configured cloud's Resource Manager or
+Graph host: every Resource Manager request, including each `nextLink` a list
+returns, is checked against that origin, and `scope` or `resourceId` arguments
+must be real Azure resource IDs. `az-cli` tokens are read from the CLI on each
+call and scoped to the model's subscription, so an `az account set` takes effect
+at once; the cloud from `az cloud show` is read once per run.
+
+The `api` backend works by translating, not by duplicating the models. Every
+method still builds the same az command, and on `api` the extension answers that
+command with the matching ARM request and reshapes the response the way the
+CLI's SDK does (lifting `properties`, adding `resourceGroup` to every object
+with a resource-group ID, and applying the handful of field renames the CLI
+makes), so a stored record and any CEL expression that reads it come out the
+same on either backend. I took each route's ARM path and api-version from az CLI
+2.88's own requests and compared the two backends' output against a live
+subscription: across 91 read commands, 89 matched field for field, and the other
+two differ only in fields with no REST source (`account show`'s `user` and
+`isDefault`, which live in the CLI's local profile) or in a default the CLI
+fills in. Two differences are deliberate. The REST output keeps ARM fields newer
+than the CLI's bundled SDK, so it can be a superset, and it omits fields the CLI
+would print as `null`. For the types my test subscription has no instances of
+(SQL, Service Bus, Event Grid, Static Web Apps, AI Search, NAT gateways,
+Bastion, Application Gateways and public DNS zones) I verified the request path
+and api-version against live Azure but not the record shape, which follows the
+same rules as their sibling types.
+
+Each route pins one api-version. Where az CLI 2.88 calls a preview version and a
+newer stable one exists (Cognitive Services, PostgreSQL, SQL, Service Bus, Event
+Grid) I pinned the stable version instead, since Microsoft can retire a preview
+90 days after its successor ships. Five routes still use a preview because no
+newer stable version exists (managed identities, role definitions, public DNS
+zones, action groups and diagnostic settings). If Azure ever rejects a pinned
+version, in a sovereign cloud that lags behind or after a retirement, the
+backend reads the supported versions from the error, retries once with the
+newest stable one, and remembers it for the rest of the run. Errors from
+Resource Manager include Azure's request ID, which is what Microsoft support and
+the Activity Log key on.
+
+The `api` backend covers the read methods (`list`, `get`, `sync` and the
+inventory reads) of the Resource Manager types: compute, networking including
+vWAN and firewall policy, storage accounts, Key Vault, managed identities,
+Cosmos DB, PostgreSQL Flexible Server, SQL, Service Bus, Event Grid, Static Web
+Apps, AI Search, AI Foundry, Recovery Services, Log Analytics, monitoring,
+resource groups, providers, policy and Azure Monitor metrics. Writes still run
+on the CLI, along with a few reads that have no route yet: the Entra types
+(`az ad`), Azure DevOps, storage blob and container data-plane calls, role
+assignment listing, Defender, backup items, network watcher flow logs and
+connection monitors, and Event Grid subscriptions. A method that needs one of
+those fails on `api` with a message naming the command and telling you to use
+`backend: cli` for that model; it never falls back to the CLI on its own,
+because a host that chose `api` may not have the CLI at all.
+
+One practical gain: on az CLI 2.88, `az network route-table list` and
+`az disk list` refuse to run without a resource group, so the subscription-wide
+`list` of `azure-route-table` and `azure-disk` fails on the CLI backend. The
+`api` backend lists across the subscription as intended.
 
 ## Dry-run by default
 

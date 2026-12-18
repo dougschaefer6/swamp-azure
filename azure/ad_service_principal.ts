@@ -1,6 +1,9 @@
 import { z } from "npm:zod@4.3.6";
 import {
+  asAzOpts,
   az,
+  type AzOptions,
+  azOpts,
   type AzureCheckContext,
   type AzureMethodContext,
   ConfirmArg,
@@ -252,7 +255,7 @@ function isFullReset(resetScope: string): boolean {
  */
 export const model = {
   type: "@dougschaefer/azure-ad-service-principal",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: EntraGlobalArgsSchema,
   upgrades: [
     {
@@ -273,6 +276,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -342,10 +352,9 @@ export const model = {
           );
         }
 
-        const sps =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const sps = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("Found {count} service principals", {
           count: sps.length,
@@ -375,7 +384,7 @@ export const model = {
         const sp = (await az(
           ["ad", "sp", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "servicePrincipal",
@@ -397,7 +406,7 @@ export const model = {
         const sp = (await az(
           ["ad", "sp", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "servicePrincipal",
@@ -420,10 +429,9 @@ export const model = {
         const cmdArgs = ["ad", "sp", "credential", "list", "--id", args.id];
         if (args.cert) cmdArgs.push("--cert");
 
-        const creds =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const creds = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("SP {id} has {count} credentials", {
           id: args.id,
@@ -455,7 +463,7 @@ export const model = {
         const owners = (await az(
           ["ad", "sp", "owner", "list", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("SP {id} has {count} owners", {
@@ -489,9 +497,12 @@ export const model = {
           `/servicePrincipals/${args.id}/appRoleAssignedTo`;
 
         while (path) {
-          const { status, data } = await graphRequest("GET", path, undefined, {
-            signal: context.signal,
-          });
+          const { status, data } = await graphRequest(
+            "GET",
+            path,
+            undefined,
+            azOpts(context),
+          );
           if (status !== 200) {
             throw new Error(
               `Graph list appRoleAssignedTo failed for ${args.id} (HTTP ${status})`,
@@ -509,7 +520,7 @@ export const model = {
           // following the link — otherwise the base URL doubles up.
           const nextLink = page?.["@odata.nextLink"];
           path = nextLink
-            ? nextLink.replace("https://graph.microsoft.com/v1.0", "")
+            ? nextLink.replace(/^https:\/\/[^/]+\/v1\.0/, "")
             : null;
         }
 
@@ -543,7 +554,7 @@ export const model = {
           "GET",
           `/servicePrincipals/${args.id}/synchronization/jobs`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         if (status !== 200 && status !== 404) {
           throw new Error(
@@ -560,7 +571,7 @@ export const model = {
             "GET",
             `/servicePrincipals/${args.id}?$select=id`,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           );
           if (sp.status !== 200) {
             throw new Error(
@@ -604,7 +615,7 @@ export const model = {
         const schema = await fetchSyncSchema(
           args.id,
           args.jobId,
-          context.signal,
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "synchronizationSchema",
@@ -625,7 +636,7 @@ export const model = {
         const schema = await fetchSyncSchema(
           args.id,
           args.jobId,
-          context.signal,
+          azOpts(context),
         );
         const directories = (schema.directories ?? []) as Array<
           Record<string, unknown>
@@ -703,7 +714,7 @@ export const model = {
             "PUT",
             schemaPath,
             schema,
-            { signal: context.signal },
+            azOpts(context),
           );
           if (status !== 204 && status !== 200) {
             throw new Error(
@@ -723,7 +734,7 @@ export const model = {
         });
 
         const after = action === "added"
-          ? await fetchSyncSchema(args.id, args.jobId, context.signal)
+          ? await fetchSyncSchema(args.id, args.jobId, azOpts(context))
           : schema;
         const handle = await context.writeResource(
           "synchronizationSchema",
@@ -744,7 +755,7 @@ export const model = {
         const schema = await fetchSyncSchema(
           args.id,
           args.jobId,
-          context.signal,
+          azOpts(context),
         );
         const rules = (schema.synchronizationRules ?? []) as Array<
           Record<string, unknown>
@@ -826,7 +837,7 @@ export const model = {
             "PUT",
             schemaPath,
             schema,
-            { signal: context.signal },
+            azOpts(context),
           );
           if (status !== 204 && status !== 200) {
             throw new Error(
@@ -846,7 +857,7 @@ export const model = {
         });
 
         const after = action === "mapped"
-          ? await fetchSyncSchema(args.id, args.jobId, context.signal)
+          ? await fetchSyncSchema(args.id, args.jobId, azOpts(context))
           : schema;
         const handle = await context.writeResource(
           "synchronizationSchema",
@@ -875,7 +886,7 @@ export const model = {
             "GET",
             `/servicePrincipals/${args.id}/synchronization/jobs/${args.jobId}`,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           );
           if (current.status !== 200) {
             throw new Error(
@@ -900,7 +911,7 @@ export const model = {
           "POST",
           `/servicePrincipals/${args.id}/synchronization/jobs/${args.jobId}/restart`,
           { criteria: { resetScope: args.resetScope } },
-          { signal: context.signal },
+          azOpts(context),
         );
         if (status !== 204 && status !== 200) {
           throw new Error(
@@ -918,7 +929,7 @@ export const model = {
           "GET",
           `/servicePrincipals/${args.id}/synchronization/jobs/${args.jobId}`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         if (job.status !== 200) {
           throw new Error(
@@ -944,15 +955,15 @@ export const model = {
         "addSynchronizationAttributeMapping",
         "restartSynchronizationJob",
       ],
-      execute: async (_context: AzureCheckContext<EntraGlobalArgs>) => {
+      execute: async (context: AzureCheckContext<EntraGlobalArgs>) => {
         try {
-          await graphToken();
+          await graphToken(azOpts(context));
           return { pass: true };
         } catch (err) {
           return {
             pass: false,
             errors: [
-              `No Microsoft Graph access from the active az session: ${
+              `No Microsoft Graph access with the configured auth: ${
                 String(err)
               }`,
             ],
@@ -967,13 +978,13 @@ export const model = {
 async function fetchSyncSchema(
   spId: string,
   jobId: string,
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<Record<string, unknown>> {
   const { status, data } = await graphRequest(
     "GET",
     `/servicePrincipals/${spId}/synchronization/jobs/${jobId}/schema`,
     undefined,
-    { signal },
+    asAzOpts(signal),
   );
   if (status !== 200) {
     throw new Error(

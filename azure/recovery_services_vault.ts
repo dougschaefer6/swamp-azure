@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   type AzureGlobalArgs,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -225,7 +226,7 @@ const EnableProtectionArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-recovery-services-vault",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -248,6 +249,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -295,11 +303,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const vaults = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const vaults =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} Recovery Services vaults", {
           count: vaults.length,
@@ -339,7 +346,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
 
         const enriched = await enrichWithStorage(
@@ -379,7 +386,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
 
         const enriched = await enrichWithStorage(
@@ -421,11 +428,10 @@ export const model = {
         } else {
           const listArgs = ["backup", "vault", "list"];
           if (rg) listArgs.push("--resource-group", rg);
-          const vaults = (await az(listArgs, g.subscriptionId, {
-            signal: context.signal,
-          })) as Array<
-            Record<string, unknown>
-          >;
+          const vaults =
+            (await az(listArgs, g.subscriptionId, azOpts(context))) as Array<
+              Record<string, unknown>
+            >;
           for (const v of vaults) {
             targets.push({
               name: v.name as string,
@@ -450,7 +456,7 @@ export const model = {
               target.rg,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>>;
 
           context.logger.info("Found {count} backup items in {vault}", {
@@ -492,7 +498,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} backup policies in {vault}", {
@@ -589,7 +595,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info(
             "Created Recovery Services vault {name} in {loc}",
             {
@@ -616,7 +622,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
 
         const enriched = await enrichWithStorage(
@@ -768,7 +774,7 @@ export const model = {
         }
 
         if (storageArgs) {
-          await az(storageArgs, g.subscriptionId, { signal: context.signal });
+          await az(storageArgs, g.subscriptionId, azOpts(context));
           context.logger.info("Set storage properties on vault {name}", {
             name: args.name,
           });
@@ -776,7 +782,7 @@ export const model = {
 
         if (softArgs) {
           try {
-            await az(softArgs, g.subscriptionId, { signal: context.signal });
+            await az(softArgs, g.subscriptionId, azOpts(context));
             context.logger.info("Set soft-delete properties on vault {name}", {
               name: args.name,
             });
@@ -805,7 +811,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
 
         const enriched = await enrichWithStorage(
@@ -886,7 +892,7 @@ export const model = {
           try {
             const vmId = await resolveVmId(vm, vmRg, g, context);
             const cmdArgs = enableArgs(vmId);
-            await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+            await az(cmdArgs, g.subscriptionId, azOpts(context));
             enrolled.push(vm);
             context.logger.info("Enrolled {vm} into {vault}/{policy}", {
               vm,
@@ -990,7 +996,7 @@ async function resolveVmId(
   const shown = (await az(
     ["vm", "show", "--name", vm, "--resource-group", vmResourceGroup],
     g.subscriptionId,
-    { signal: context.signal },
+    azOpts(context),
   )) as Record<string, unknown> | null;
   const id = shown?.id as string | undefined;
   if (!id) {
@@ -1064,7 +1070,7 @@ async function protectedByThisVault(
         "AzureIaasVM",
       ],
       g.subscriptionId,
-      { signal: context.signal },
+      azOpts(context),
     )) as Array<Record<string, unknown>> | null;
     return (items ?? []).some((item) => {
       const p = (item.properties ?? {}) as Record<string, unknown>;
@@ -1095,7 +1101,7 @@ async function showVault(
     return (await az(
       ["backup", "vault", "show", "--name", name, "--resource-group", rg],
       g.subscriptionId,
-      { signal: context.signal },
+      azOpts(context),
     )) as Record<string, unknown> | null;
   } catch (err) {
     if (isAzNotFound(err)) return null;
@@ -1140,7 +1146,7 @@ async function softDeleteRetentionOf(
         rg,
       ],
       g.subscriptionId,
-      { signal: context.signal },
+      azOpts(context),
     )) as Array<Record<string, unknown>> | Record<string, unknown> | null;
   } catch (err) {
     if (!isAzNotFound(err)) throw err;
@@ -1192,7 +1198,7 @@ async function enrichWithStorage(
         rg,
       ],
       g.subscriptionId,
-      { signal: context.signal },
+      azOpts(context),
     )) as Array<Record<string, unknown>> | Record<string, unknown> | null;
 
     const first = Array.isArray(props) ? props[0] : props;

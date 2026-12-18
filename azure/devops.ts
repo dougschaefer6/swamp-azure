@@ -1,7 +1,10 @@
 import { z } from "npm:zod@4.3.6";
 import {
+  asAzOpts,
   az,
   azCall,
+  type AzOptions,
+  azOpts,
   type AzureMethodContext,
   ConfirmArg,
   DryRunArg,
@@ -537,7 +540,7 @@ interface ProjectListing {
  */
 async function listAllProjects(
   g: { organization: string },
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<ProjectListing> {
   const projects: Array<Record<string, unknown>> = [];
   let token: string | undefined;
@@ -545,7 +548,7 @@ async function listAllProjects(
   do {
     const args = ["devops", "project", "list", "--top", "100"];
     if (token) args.push("--continuation-token", token);
-    const page = (await az(orgArgs(args, g), undefined, { signal })) as
+    const page = (await az(orgArgs(args, g), undefined, asAzOpts(signal))) as
       | Record<string, unknown>
       | Array<Record<string, unknown>>
       | null;
@@ -610,13 +613,13 @@ function isProjectNotFound(err: unknown): boolean {
 async function readProject(
   g: { organization: string },
   name: string,
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<Record<string, unknown> | null> {
   try {
     return (await az(
       orgArgs(["devops", "project", "show", "--project", name], g),
       undefined,
-      { signal },
+      asAzOpts(signal),
     )) as Record<string, unknown> | null;
   } catch (err) {
     if (isProjectNotFound(err)) return null;
@@ -1001,12 +1004,15 @@ export function redactVariableGroup(
  */
 async function adoGetWithToken(
   url: string,
-  signal?: AbortSignal,
+  opt?: AbortSignal | AzOptions,
 ): Promise<{ body: unknown; continuationToken?: string }> {
+  const signal = asAzOpts(opt).signal;
+  // Azure DevOps runs on the az CLI only; on the api backend this call
+  // fails with the clear "set backend to cli" error.
   const tok = (await az(
     ["account", "get-access-token", "--resource", ADO_RESOURCE],
     undefined,
-    { signal },
+    asAzOpts(opt),
   )) as { accessToken?: string } | null;
   if (!tok?.accessToken) {
     throw new Error(
@@ -1083,7 +1089,10 @@ async function listVariableGroupPages(
     q.set("queryOrder", "IdAscending");
     if (token) q.set("continuationToken", token);
     q.set("api-version", "7.1");
-    const page = await adoGetWithToken(`${base}?${q.toString()}`, opts.signal);
+    const page = await adoGetWithToken(
+      `${base}?${q.toString()}`,
+      opts as AzOptions,
+    );
     pages++;
     const value = ((page.body as { value?: unknown } | null)?.value ??
       []) as Array<Record<string, unknown>>;
@@ -1160,7 +1169,10 @@ async function adoRest(
     : 1;
   for (let attempt = 1;; attempt++) {
     try {
-      return await az(args, undefined, { signal: opts.signal });
+      return await az(args, undefined, {
+        signal: opts.signal,
+        azure: (opts as AzOptions).azure,
+      });
     } catch (err) {
       if (
         attempt >= attempts || !isRetryableAdoError(err) ||
@@ -1712,7 +1724,7 @@ const ApplyWorkItemPlanArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-devops",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: DevOpsGlobalArgsSchema,
   upgrades: [
     {
@@ -1740,6 +1752,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "Adds requiredReviewers/optionalReviewers to createPullRequests: reviewers are added with az repos pr reviewer add, the reply is read back into reviewersAdded, reviewersUnresolved and reviewersNotPromoted, and an existing pull request gains any declared reviewer it lacks on a re-run (never removed or demoted). Every az call now refuses an argument az would read as an @file reference. No change to globalArguments or stored resource data.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1893,7 +1912,7 @@ export const model = {
       ) => {
         const g = context.globalArgs;
         context.logger.info("Running {method}", { method: "listProjects" });
-        const listing = await listAllProjects(g, context.signal);
+        const listing = await listAllProjects(g, azOpts(context));
         const projects = listing.projects;
 
         context.logger.info("Found {count} projects in {pages} page(s)", {
@@ -1948,7 +1967,7 @@ export const model = {
           // default project as a second --project, and az would show that one.
           orgArgs(["devops", "project", "show", "--project", args.project], g),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "project",
@@ -1986,7 +2005,7 @@ export const model = {
         // not converge on its own; it fails on a taken name). Only a
         // "project does not exist" answer leads to a create; any other read
         // failure stops the run.
-        const existing = await readProject(g, args.name, context.signal);
+        const existing = await readProject(g, args.name, azOpts(context));
         if (existing) {
           context.logger.info(
             "Project {name} already exists; nothing to create",
@@ -2021,7 +2040,7 @@ export const model = {
         const proj = await az(
           orgArgs(base, g),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Created project {name}", { name: args.name });
@@ -2046,7 +2065,7 @@ export const model = {
         const repos = (await az(
           devopsArgs(["repos", "list"], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} repos", { count: repos.length });
@@ -2082,7 +2101,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "repo",
@@ -2122,7 +2141,7 @@ export const model = {
               args.project,
             ),
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown> | null;
         } catch (err) {
           if (!isRepoNotFound(err)) throw err;
@@ -2161,7 +2180,7 @@ export const model = {
         const repo = await az(
           cmdArgs,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Created repository {name}", { name: args.name });
@@ -2202,7 +2221,7 @@ export const model = {
           await az(
             cmdArgs,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           );
         } catch (err) {
           // TF401019 is the repository-level "does not exist": the target is
@@ -2233,7 +2252,7 @@ export const model = {
         const pipelines = (await az(
           devopsArgs(["pipelines", "list"], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} pipelines", {
@@ -2271,7 +2290,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "pipeline",
@@ -2307,7 +2326,7 @@ export const model = {
         const build = await az(
           devopsArgs(cmdArgs, g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Triggered pipeline {id}", { id: args.id });
@@ -2341,7 +2360,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>> | null ?? [];
         const truncated = got.length > top;
         const builds = got.slice(0, top);
@@ -2400,7 +2419,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "build",
@@ -2429,7 +2448,7 @@ export const model = {
         const result = (await az(
           devopsArgs(["boards", "query", "--wiql", wiql], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Query returned {count} work items", {
@@ -2460,7 +2479,7 @@ export const model = {
         const wi = await az(
           orgArgs(["boards", "work-item", "show", "--id", String(args.id)], g),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "workItem",
@@ -2510,7 +2529,7 @@ export const model = {
         const wi = await az(
           devopsArgs(cmdArgs, g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Created {type} work item: {title}", {
@@ -2560,7 +2579,7 @@ export const model = {
         const wi = await az(
           orgArgs(cmdArgs, g),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Updated work item {id}", { id: args.id });
@@ -2608,7 +2627,7 @@ export const model = {
         const rows = (await az(
           devopsArgs(["boards", "query", "--wiql", wiql], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         type Node = {
@@ -2739,7 +2758,7 @@ export const model = {
               // `az boards work-item update` identifies the item globally by
               // --id and rejects --project (unlike the query/create paths), so
               // pass only --org here rather than going through devopsArgs.
-              await az(updateArgs, undefined, { signal: context.signal });
+              await az(updateArgs, undefined, azOpts(context));
               change.applied = true;
               context.logger.info("{type} {id} {from} -> {to}: {title}", {
                 type: node.type,
@@ -2823,7 +2842,7 @@ export const model = {
         const conns = (await az(
           devopsArgs(["devops", "service-endpoint", "list"], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} service connections", {
@@ -2861,7 +2880,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "serviceConnection",
@@ -2899,7 +2918,7 @@ export const model = {
           {
             groupName: args.groupName,
             max: args.top,
-            signal: context.signal,
+            ...azOpts(context),
           },
         );
         context.logger.info("Found {count} variable groups", {
@@ -2964,7 +2983,7 @@ export const model = {
             args.project,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "variableGroup",
@@ -3015,7 +3034,7 @@ export const model = {
               args.project,
             ),
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>> | null ?? [];
           pages++;
           prs.push(...page);
@@ -3085,7 +3104,7 @@ export const model = {
               .organization,
           ],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "pullRequest",
@@ -3155,7 +3174,7 @@ export const model = {
               encodeURIComponent(target)
             }&api-version=7.1`,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as { value?: Array<Record<string, unknown>> };
           let pr = existing?.value?.[0];
           if (pr) {
@@ -3181,7 +3200,7 @@ export const model = {
                   "PATCH",
                   patchUri,
                   { completionOptions },
-                  { signal: context.signal },
+                  azOpts(context),
                 )) as Record<string, unknown>;
                 context.logger.info(
                   "Updated completion options on pull request {id}",
@@ -3221,7 +3240,7 @@ export const model = {
                 description: want.description ?? "",
                 isDraft: want.isDraft ?? false,
               },
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown>;
             // Completion options on the create body are not reliably kept, so
             // set them with an explicit update once the pull request exists.
@@ -3229,7 +3248,7 @@ export const model = {
               "PATCH",
               `${base}/${created.pullRequestId}?api-version=7.1`,
               { completionOptions },
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown>;
             context.logger.info("Opened pull request {id}: {title}", {
               id: pr.pullRequestId,
@@ -3254,9 +3273,7 @@ export const model = {
               const names = batch.reviewers.map((r) => r.reviewer).join(", ");
               let reply: unknown;
               try {
-                reply = await az(batch.args, undefined, {
-                  signal: context.signal,
-                });
+                reply = await az(batch.args, undefined, azOpts(context));
               } catch (err) {
                 reviewerError =
                   `pull request ${pr.pullRequestId}: adding the ${kind} reviewers (${names}) failed; already added: ${
@@ -3357,7 +3374,7 @@ export const model = {
         const pools = (await az(
           cmdArgs,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<
           Record<string, unknown>
         >;
@@ -3408,7 +3425,7 @@ export const model = {
           const result = (await az(
             pageArgs,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown> | Array<Record<string, unknown>>;
           pages++;
           if (Array.isArray(result)) {
@@ -3484,7 +3501,7 @@ export const model = {
           "get",
           `https://vsaex.dev.azure.com/${org}/_apis/groupentitlements?api-version=7.1-preview.1`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
 
         const rules = (body?.members ?? body?.value ?? []) as Array<
@@ -3549,7 +3566,7 @@ export const model = {
         const expectedGroupType = args.expectedGroupType ??
           "projectContributor";
 
-        const projListing = await listAllProjects(g, context.signal);
+        const projListing = await listAllProjects(g, azOpts(context));
         const projects = projListing.projects;
         if (projListing.truncated) {
           logWarning(
@@ -3564,7 +3581,7 @@ export const model = {
           "get",
           `https://vsaex.dev.azure.com/${org}/_apis/groupentitlements?api-version=7.1-preview.1`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         let rules = (body?.members ?? body?.value ?? []) as Array<
           Record<string, unknown>
@@ -3653,7 +3670,7 @@ export const model = {
         const groupType = args.groupType ?? "projectContributor";
         const dryRun = args.dryRun ?? true;
 
-        const projListing = await listAllProjects(g, context.signal);
+        const projListing = await listAllProjects(g, azOpts(context));
         const projects = projListing.projects;
         const idByName = new Map(
           projects.map((p) => [p.name as string, p.id as string]),
@@ -3664,7 +3681,7 @@ export const model = {
           "get",
           `https://vsaex.dev.azure.com/${org}/_apis/groupentitlements?api-version=7.1-preview.1`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         let rules = (body?.members ?? body?.value ?? []) as Array<
           Record<string, unknown>
@@ -3780,7 +3797,7 @@ export const model = {
                 patch,
                 {
                   contentType: "application/json-patch+json",
-                  signal: context.signal,
+                  ...azOpts(context),
                 },
               )) as Record<string, unknown>;
               const batchErrors = ((resp?.results ?? []) as Array<
@@ -3905,7 +3922,7 @@ export const model = {
             encodeURIComponent(`name eq '${quoteLiteral(args.user)}'`)
           }&api-version=7.1-preview.3`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const matches = (found?.members ?? found?.value ?? []) as Array<
           Record<string, unknown>
@@ -3925,7 +3942,7 @@ export const model = {
           "get",
           `${base}/userentitlements/${userId}?api-version=7.1-preview.3`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const held = new Set(
           ((detail?.projectEntitlements ?? []) as Array<
@@ -3935,7 +3952,7 @@ export const model = {
           ),
         );
 
-        const projListing = await listAllProjects(g, context.signal);
+        const projListing = await listAllProjects(g, azOpts(context));
         const idByName = new Map(
           projListing.projects.map((p) => [p.name as string, p.id as string]),
         );
@@ -3946,7 +3963,7 @@ export const model = {
             "get",
             `${base}/groupentitlements?api-version=7.1-preview.1`,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown>;
           const rules = (body?.members ?? body?.value ?? []) as Array<
             Record<string, unknown>
@@ -4029,7 +4046,7 @@ export const model = {
                 patch,
                 {
                   contentType: "application/json-patch+json",
-                  signal: context.signal,
+                  ...azOpts(context),
                 },
               )) as Record<string, unknown>;
               const ok = resp?.isSuccess as boolean | undefined ??
@@ -4155,7 +4172,7 @@ export const model = {
         const dryRun = args.dryRun ?? true;
         const base = `https://vsaex.dev.azure.com/${org}/_apis`;
 
-        const projListing = await listAllProjects(g, context.signal);
+        const projListing = await listAllProjects(g, azOpts(context));
         const idByName = new Map(
           projListing.projects.map((p) => [p.name as string, p.id as string]),
         );
@@ -4172,7 +4189,7 @@ export const model = {
               encodeURIComponent(`name eq '${quoteLiteral(user)}'`)
             }&api-version=7.1-preview.3`,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown>;
           const matches = (found?.members ?? found?.value ?? []) as Array<
             Record<string, unknown>
@@ -4212,7 +4229,7 @@ export const model = {
               "post",
               inviteUri,
               inviteBody,
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown>;
           } catch (err) {
             results.push({
@@ -4307,7 +4324,7 @@ export const model = {
         const rows = ((await az(
           devopsArgs(["boards", "query", "--wiql", wiql], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) ?? []) as Array<Record<string, unknown>>;
         const who = (v: unknown) => {
           const o = (v ?? {}) as Record<string, unknown>;
@@ -4378,7 +4395,7 @@ export const model = {
         const listed = (await az(
           devopsArgs(["devops", "security", "group", "list"], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const groups = (listed?.graphGroups ?? listed?.value ??
           []) as Array<Record<string, unknown>>;
@@ -4426,7 +4443,7 @@ export const model = {
               g,
             ),
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as
             | Record<string, Record<string, unknown>>
             | Array<Record<string, unknown>>;
@@ -4507,7 +4524,7 @@ export const model = {
         const listed = (await az(
           devopsArgs(["devops", "security", "group", "list"], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const groups = (listed?.graphGroups ?? listed?.value ??
           []) as Array<Record<string, unknown>>;
@@ -4539,7 +4556,7 @@ export const model = {
             g,
           ),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as
           | Record<string, Record<string, unknown>>
           | Array<Record<string, unknown>>;
@@ -4582,7 +4599,7 @@ export const model = {
           await az(
             addArgs,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           );
           outcome = "added";
           context.logger.info("Added {user} to {group}", {
@@ -4633,7 +4650,7 @@ export const model = {
         const rows = (await az(
           devopsArgs(["boards", "query", "--wiql", wiql], g, args.project),
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         type Existing = {
@@ -4880,7 +4897,7 @@ export const model = {
               patch,
               {
                 contentType: "application/json-patch+json",
-                signal: context.signal,
+                ...azOpts(context),
               },
             )) as Record<string, unknown>;
             const id = Number(wi.id);
@@ -4904,7 +4921,7 @@ export const model = {
                 }],
                 {
                   contentType: "application/json-patch+json",
-                  signal: context.signal,
+                  ...azOpts(context),
                 },
               );
             }
@@ -5016,7 +5033,7 @@ export const model = {
               "GET",
               `${orgUrl}/_apis/wit/workitems/${mv.id}?$expand=relations&api-version=7.1`,
               undefined,
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown>;
             const rels = (cur.relations ?? []) as Array<
               Record<string, unknown>
@@ -5044,7 +5061,7 @@ export const model = {
               patch,
               {
                 contentType: "application/json-patch+json",
-                signal: context.signal,
+                ...azOpts(context),
               },
             );
             context.logger.info("Moved {id} from {from} to {to}: {title}", {
@@ -5141,7 +5158,7 @@ export const model = {
                       : ""
                   }&api-version=7.1-preview.4`,
                   undefined,
-                  { signal: context.signal },
+                  azOpts(context),
                 )) as {
                   comments?: Array<{ text?: string }>;
                   continuationToken?: string | null;
@@ -5255,7 +5272,7 @@ export const model = {
                   encodeURIComponent(proj)
                 }/_apis/wit/workItems/${up.id}/comments?api-version=7.1-preview.4`,
                 { text: escapeHtml(c) },
-                { signal: context.signal },
+                azOpts(context),
               );
             }
             const fieldPatch: Array<Record<string, unknown>> = [];
@@ -5280,7 +5297,7 @@ export const model = {
                 fieldPatch,
                 {
                   contentType: "application/json-patch+json",
-                  signal: context.signal,
+                  ...azOpts(context),
                 },
               );
             }

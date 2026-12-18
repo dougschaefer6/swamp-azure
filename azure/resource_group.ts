@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -88,7 +89,7 @@ const DeleteArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-resource-group",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -107,6 +108,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -136,7 +144,7 @@ export const model = {
         const groups = (await az(
           ["group", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} resource groups", {
@@ -170,7 +178,7 @@ export const model = {
         const rg = await az(
           ["group", "show", "--name", args.name],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "resourceGroup",
@@ -213,7 +221,7 @@ export const model = {
             return (await az(
               ["group", "show", "--name", args.name],
               g.subscriptionId,
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown> | null;
           } catch (err) {
             // For this read the group itself is the target, so a missing
@@ -245,8 +253,7 @@ export const model = {
             }),
           },
           calls: [azCall(cmdArgs, g.subscriptionId)],
-          write: () =>
-            az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          write: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           reread: show,
           childConfig: "every resource in the group",
           applyDiff: (diff) => {
@@ -266,8 +273,7 @@ export const model = {
             ];
             return {
               calls: [azCall(upd, g.subscriptionId)],
-              write: () =>
-                az(upd, g.subscriptionId, { signal: context.signal }),
+              write: () => az(upd, g.subscriptionId, azOpts(context)),
             };
           },
           persist: (record) =>
@@ -317,7 +323,7 @@ export const model = {
           target: args.name,
           resourceGroup: args.name,
           instanceName: sanitizeInstanceName(args.name),
-          run: () => az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          run: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           notFound: isGroupAbsent,
         });
       },

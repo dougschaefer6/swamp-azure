@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -207,7 +208,7 @@ async function azDelete(
   context: AzureMethodContext,
 ): Promise<boolean> {
   try {
-    await az(cmdArgs, subscriptionId, { signal: context.signal });
+    await az(cmdArgs, subscriptionId, azOpts(context));
     return true;
   } catch (err) {
     if (isAzNotFound(err)) return false;
@@ -437,7 +438,7 @@ const InventoryArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-vwan",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -466,6 +467,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -527,11 +535,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const vwans = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const vwans =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} Virtual WANs", {
           count: vwans.length,
@@ -570,7 +577,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vwan",
@@ -632,7 +639,7 @@ export const model = {
           what: `vWAN ${rg}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             location: normRegion(args.location),
             type: args.type,
@@ -743,11 +750,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const hubs = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const hubs =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} virtual hubs", {
           count: hubs.length,
@@ -786,7 +792,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "virtualHub",
@@ -848,7 +854,7 @@ export const model = {
           what: `virtual hub ${rg}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             location: normRegion(args.location),
             vwan: args.vwanName,
@@ -963,7 +969,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} connections to hub {hub}", {
@@ -1041,7 +1047,7 @@ export const model = {
           what: `hub connection ${rg}/${args.hubName}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             remoteVnetId: args.remoteVnetId,
             enableInternetSecurity: args.internetSecurity,
@@ -1136,11 +1142,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const sites = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const sites =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} VPN sites", {
           count: sites.length,
@@ -1179,7 +1184,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vpnSite",
@@ -1250,7 +1255,7 @@ export const model = {
           what: `VPN site ${rg}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             location: normRegion(args.location),
             vwan: lastSegment(args.vwanName),
@@ -1379,11 +1384,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const gateways = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const gateways =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} VPN gateways", {
           count: gateways.length,
@@ -1422,7 +1426,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vpnGateway",
@@ -1455,7 +1459,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as { vpnGatewayScaleUnit?: number };
 
         if (current.vpnGatewayScaleUnit === args.scaleUnit) {
@@ -1513,7 +1517,7 @@ export const model = {
         const updated = await az(
           cmdArgs,
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("VPN gateway {name} now at {to} scale unit(s)", {
@@ -1551,9 +1555,9 @@ export const model = {
           cmd: string[],
         ): Promise<Array<Record<string, unknown>>> => {
           try {
-            return ((await az(cmd, g.subscriptionId, {
-              signal: context.signal,
-            })) as Array<Record<string, unknown>> | null) ?? [];
+            return ((await az(cmd, g.subscriptionId, azOpts(context))) as
+              | Array<Record<string, unknown>>
+              | null) ?? [];
           } catch (err) {
             const error = String(err instanceof Error ? err.message : err)
               .slice(0, 500);

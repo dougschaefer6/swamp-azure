@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   type AzureCheckContext,
   type AzureMethodContext,
   ConfirmArg,
@@ -139,7 +140,7 @@ const DeleteArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-ad-group",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: EntraGlobalArgsSchema,
   upgrades: [
     {
@@ -158,6 +159,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -188,10 +196,9 @@ export const model = {
         const cmdArgs = ["ad", "group", "list"];
         if (args.filter) cmdArgs.push("--filter", args.filter);
 
-        const groups =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const groups = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("Found {count} groups", { count: groups.length });
 
@@ -219,7 +226,7 @@ export const model = {
         const grp = (await az(
           ["ad", "group", "show", "--group", args.group],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "group",
@@ -241,7 +248,7 @@ export const model = {
         const grp = (await az(
           ["ad", "group", "show", "--group", args.group],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "group",
@@ -263,7 +270,7 @@ export const model = {
         const members = (await az(
           ["ad", "group", "member", "list", "--group", args.group],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Group {group} has {count} members", {
@@ -310,7 +317,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, undefined, { signal: context.signal });
+          await az(cmdArgs, undefined, azOpts(context));
           context.logger.info("Added member {memberId} to group {group}", {
             memberId: args.memberId,
             group: args.group,
@@ -357,7 +364,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, undefined, { signal: context.signal });
+          await az(cmdArgs, undefined, azOpts(context));
           context.logger.info("Removed member {memberId} from group {group}", {
             memberId: args.memberId,
             group: args.group,
@@ -371,7 +378,7 @@ export const model = {
             await az(
               ["ad", "group", "show", "--group", args.group],
               undefined,
-              { signal: context.signal },
+              azOpts(context),
             );
           } catch (showErr) {
             throw new Error(
@@ -418,9 +425,10 @@ export const model = {
 
         let grp: Record<string, unknown>;
         try {
-          grp = (await az(cmdArgs, undefined, {
-            signal: context.signal,
-          })) as Record<string, unknown>;
+          grp = (await az(cmdArgs, undefined, azOpts(context))) as Record<
+            string,
+            unknown
+          >;
           context.logger.info("Created group {name}", {
             name: args.displayName,
           });
@@ -436,7 +444,7 @@ export const model = {
               `mailNickname eq '${odataString(args.mailNickname)}'`,
             ],
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>>;
           if (!existing || existing.length === 0) throw err;
           grp = existing[0];
@@ -482,7 +490,7 @@ export const model = {
         const before = (await az(
           ["ad", "group", "show", "--group", args.group],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const id = before.id as string;
 
@@ -502,9 +510,12 @@ export const model = {
           });
         }
 
-        const res = await graphRequest("PATCH", `/groups/${id}`, patch, {
-          signal: context.signal,
-        });
+        const res = await graphRequest(
+          "PATCH",
+          `/groups/${id}`,
+          patch,
+          azOpts(context),
+        );
         if (res.status < 200 || res.status >= 300) {
           throw new Error(
             `Graph PATCH /groups/${id} returned HTTP ${res.status}: ${
@@ -517,7 +528,7 @@ export const model = {
         const after = (await az(
           ["ad", "group", "show", "--group", id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         for (const k of Object.keys(patch)) {
           if (JSON.stringify(after[k]) !== JSON.stringify(patch[k])) {
@@ -561,7 +572,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, undefined, { signal: context.signal });
+          await az(cmdArgs, undefined, azOpts(context));
           context.logger.info("Deleted group {group}", { group: args.group });
         } catch (err) {
           if (isAzNotFound(err)) {
@@ -583,9 +594,13 @@ export const model = {
         "Verify the active az login session can read the Entra directory before mutating group state.",
       labels: ["live"],
       appliesTo: ["create", "update", "delete", "addMember", "removeMember"],
-      execute: async (_context: AzureCheckContext<EntraGlobalArgs>) => {
+      execute: async (context: AzureCheckContext<EntraGlobalArgs>) => {
         try {
-          await az(["ad", "signed-in-user", "show"], undefined);
+          await az(
+            ["ad", "signed-in-user", "show"],
+            undefined,
+            azOpts(context),
+          );
           return { pass: true };
         } catch (err) {
           return {

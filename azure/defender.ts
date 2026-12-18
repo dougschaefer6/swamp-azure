@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   type AzureCheckContext,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -110,7 +111,7 @@ const ListAlertsArgs = z.object({});
  */
 export const model = {
   type: "@dougschaefer/azure-defender",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -129,6 +130,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -172,7 +180,7 @@ export const model = {
         const result = (await az(
           ["security", "pricing", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const pricings = ((result?.value ?? result) as Array<
           Record<string, unknown>
@@ -229,12 +237,11 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        const pricing = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Record<
-          string,
-          unknown
-        >;
+        const pricing =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Record<
+            string,
+            unknown
+          >;
 
         context.logger.info("Set Defender plan {name} to {tier}", {
           name: args.name,
@@ -261,7 +268,7 @@ export const model = {
         const scores = (await az(
           ["security", "secure-scores", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} secure scores", {
@@ -292,7 +299,7 @@ export const model = {
         const controls = (await az(
           ["security", "secure-score-controls", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} secure-score controls", {
@@ -324,7 +331,7 @@ export const model = {
         const assessments = (await az(
           ["security", "assessment", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} security assessments", {
@@ -355,7 +362,7 @@ export const model = {
         const alerts = (await az(
           ["security", "alert", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} security alerts", {
@@ -385,7 +392,7 @@ export const model = {
       execute: async (context: AzureCheckContext) => {
         const g = context.globalArgs;
         try {
-          await az(["account", "show"], g.subscriptionId);
+          await az(["account", "show"], g.subscriptionId, azOpts(context));
           return { pass: true };
         } catch (err) {
           return {

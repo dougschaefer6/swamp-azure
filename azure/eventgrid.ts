@@ -1,6 +1,7 @@
 import { z } from "npm:zod@4.3.6";
 import {
   az,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   redactSecrets,
@@ -147,7 +148,7 @@ function eventGridInstanceName(
  */
 export const model = {
   type: "@dougschaefer/azure-eventgrid",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -166,6 +167,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -203,11 +211,10 @@ export const model = {
         const rg = args.resourceGroup || g.resourceGroup;
         if (rg) cmdArgs.push("--resource-group", rg);
 
-        const topics = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const topics =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} Event Grid topics", {
           count: topics.length,
@@ -249,7 +256,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "topic",
@@ -281,7 +288,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "topic",
@@ -308,11 +315,10 @@ export const model = {
         const rg = args.resourceGroup || g.resourceGroup;
         if (rg) cmdArgs.push("--resource-group", rg);
 
-        const systemTopics = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const systemTopics =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} Event Grid system topics", {
           count: systemTopics.length,
@@ -349,7 +355,7 @@ export const model = {
             args.sourceResourceId,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} event subscriptions on {source}", {

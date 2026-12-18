@@ -8,6 +8,7 @@ import {
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -113,7 +114,7 @@ const DeleteArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-key-vault",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -134,6 +135,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -164,11 +172,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const vaults = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const vaults =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} Key Vaults", {
           count: vaults.length,
@@ -207,7 +214,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "keyVault",
@@ -239,7 +246,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "keyVault",
@@ -303,7 +310,7 @@ export const model = {
           az(
             ["keyvault", "show", "--name", args.name, "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           );
         const { dataHandles } = await convergeCreate(context, args, {
           method: "create",
@@ -339,7 +346,7 @@ export const model = {
                 `key_vault.create enabling purge protection on ${args.name} (irreversible)`,
               );
             }
-            return az(cmdArgs, g.subscriptionId, { signal: context.signal });
+            return az(cmdArgs, g.subscriptionId, azOpts(context));
           },
           childConfig:
             "its access policies, network ACLs, private endpoint connections and secrets configuration",
@@ -382,8 +389,7 @@ export const model = {
             upd.push(...tagSetArgs(diff));
             return {
               calls: [azCall(upd, g.subscriptionId)],
-              write: () =>
-                az(upd, g.subscriptionId, { signal: context.signal }),
+              write: () => az(upd, g.subscriptionId, azOpts(context)),
             };
           },
           reread: show,
@@ -437,7 +443,7 @@ export const model = {
           target: args.name,
           resourceGroup: rg,
           instanceName: sanitizeInstanceName(args.name),
-          run: () => az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          run: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
         });
       },
     },

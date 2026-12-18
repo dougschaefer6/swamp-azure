@@ -1,6 +1,7 @@
 import { z } from "npm:zod@4.3.6";
 import {
   az,
+  azOpts,
   type AzureMethodContext,
   type EntraGlobalArgs,
   EntraGlobalArgsSchema,
@@ -117,7 +118,7 @@ const ListOwnersArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-ad-app-registration",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: EntraGlobalArgsSchema,
   upgrades: [
     {
@@ -136,6 +137,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -185,9 +193,8 @@ export const model = {
         }
         if (args.all) cmdArgs.push("--all");
 
-        const apps =
-          ((await az(cmdArgs, undefined, { signal: context.signal })) ??
-            []) as Array<Record<string, unknown>>;
+        const apps = ((await az(cmdArgs, undefined, azOpts(context))) ??
+          []) as Array<Record<string, unknown>>;
         const truncated = !args.all && apps.length >= AZ_AD_LIST_PAGE;
 
         context.logger.info("Found {count} app registrations", {
@@ -233,7 +240,7 @@ export const model = {
         const app = (await az(
           ["ad", "app", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "application",
@@ -255,7 +262,7 @@ export const model = {
         const app = (await az(
           ["ad", "app", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "application",
@@ -278,10 +285,9 @@ export const model = {
         const cmdArgs = ["ad", "app", "credential", "list", "--id", args.id];
         if (args.cert) cmdArgs.push("--cert");
 
-        const creds =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const creds = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("App {id} has {count} credentials", {
           id: args.id,
@@ -313,7 +319,7 @@ export const model = {
         const owners = (await az(
           ["ad", "app", "owner", "list", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("App {id} has {count} owners", {

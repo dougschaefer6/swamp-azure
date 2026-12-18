@@ -1,4 +1,53 @@
 import { z } from "npm:zod@4.3.6";
+import { apiAz, sameOrigin } from "./_api_backend.ts";
+export { ApiBackendUnsupported } from "./_api_backend.ts";
+import {
+  type AzureAuthArgs,
+  dropCachedTokens,
+  getToken,
+  resolveAuthMode,
+  resolveCloud,
+} from "./_auth.ts";
+
+/**
+ * Backend and credential arguments shared by every model. `backend` picks the
+ * transport (the az CLI, the default, or the Azure REST APIs) and `auth`
+ * picks where REST calls get their token; see `_auth.ts`. The defaults keep
+ * an existing `az login` setup working unchanged.
+ */
+const BackendArgs = {
+  backend: z.enum(["cli", "api"]).default("cli").describe(
+    "Transport for model methods: 'cli' runs the az CLI (default); 'api' calls the Azure REST APIs directly, with no CLI needed for routed reads. Methods not yet routed fail clearly on 'api'.",
+  ),
+  auth: z
+    .enum([
+      "auto",
+      "az-cli",
+      "client-secret",
+      "workload-identity",
+      "managed-identity",
+      "token",
+    ])
+    .default("auto")
+    .describe(
+      "Where REST calls get their token. 'auto' is the az login session on the cli backend; on the api backend it uses accessToken, then client-secret credentials, then AKS workload identity, then an App Service or Container Apps managed identity, then the az login session. A VM's managed identity needs 'managed-identity' set explicitly.",
+    ),
+  cloud: z
+    .enum(["AzureCloud", "AzureUSGovernment", "AzureChinaCloud"])
+    .optional()
+    .describe(
+      "Azure cloud for REST calls. Defaults to the cloud az is set to (az-cli auth) or AzureCloud.",
+    ),
+  clientId: z.string().optional().describe(
+    "App (client) ID for client-secret auth, or the client ID of a user-assigned managed identity. Falls back to AZURE_CLIENT_ID.",
+  ),
+  clientSecret: z.string().meta({ sensitive: true }).optional().describe(
+    "Client secret for client-secret auth. Use: ${{ vault.get('azure', 'CLIENT_SECRET') }}. Falls back to AZURE_CLIENT_SECRET.",
+  ),
+  accessToken: z.string().meta({ sensitive: true }).optional().describe(
+    "A ready Resource Manager access token for 'token' auth. Falls back to AZURE_ACCESS_TOKEN.",
+  ),
+};
 
 export const AzureGlobalArgsSchema = z.object({
   subscriptionId: z.string().describe(
@@ -8,6 +57,10 @@ export const AzureGlobalArgsSchema = z.object({
     .string()
     .optional()
     .describe("Default resource group for operations that require one"),
+  tenantId: z.string().optional().describe(
+    "Entra tenant ID for client-secret auth. Falls back to AZURE_TENANT_ID.",
+  ),
+  ...BackendArgs,
 });
 
 /**
@@ -23,8 +76,9 @@ export const EntraGlobalArgsSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Entra tenant ID for context/documentation. Auth uses the active az login session.",
+      "Entra tenant ID; used by client-secret auth (falls back to AZURE_TENANT_ID). The az CLI path uses the active az login session.",
     ),
+  ...BackendArgs,
 });
 
 /** Parsed global arguments of the subscription-scoped azure models. */
@@ -107,6 +161,36 @@ export interface AzOptions {
    * PowerShell's `$h=@{...}`); every other argument is still checked.
    */
   fileExpansionExempt?: [number, number];
+  /**
+   * The model's global arguments (pass `azOpts(context)`). Selects the
+   * backend for {@link az} and the credential source for REST calls. Without
+   * it, calls use the az CLI and the az login session, as before.
+   */
+  azure?: AzureAuthArgs;
+}
+
+/**
+ * Normalise a helper's "signal or options" parameter. Helpers that used to
+ * take only `context.signal` accept `azOpts(context)` too, so they honour the
+ * model's backend and auth settings when the caller passes them.
+ */
+export function asAzOpts(x?: AbortSignal | AzOptions): AzOptions {
+  if (!x) return {};
+  return x instanceof AbortSignal ? { signal: x } : x;
+}
+
+/**
+ * Per-call options carrying the method's cancellation signal and global
+ * arguments, so {@link az}, {@link armRequest} and {@link graphRequest}
+ * honour the model's `backend` and `auth` settings.
+ */
+export function azOpts(
+  context: { signal?: AbortSignal; globalArgs?: unknown },
+): AzOptions {
+  return {
+    signal: context.signal,
+    azure: context.globalArgs as AzureAuthArgs | undefined,
+  };
 }
 
 function callSignal(
@@ -167,6 +251,16 @@ export async function az(
   subscriptionId?: string,
   opts?: AzOptions,
 ): Promise<unknown> {
+  if (opts?.azure?.backend === "api") {
+    return await apiAz(args, subscriptionId, {
+      ...opts.azure,
+      subscriptionId: opts.azure.subscriptionId ?? subscriptionId,
+    }, {
+      httpGet: armGetJson,
+      runAz: cliRunner,
+      signal: opts.signal,
+    });
+  }
   const fullArgs = [...args, "--output", "json"];
   if (subscriptionId) {
     fullArgs.push("--subscription", subscriptionId);
@@ -232,6 +326,38 @@ export const httpRetryPolicy = {
 
 const IDEMPOTENT = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 
+/** Identifies this extension to Azure in request logs. */
+const USER_AGENT = "swamp-dougschaefer-azure";
+
+/** Azure's request identifiers, for support and the Activity Log. */
+function requestIds(res: Response): string | undefined {
+  return res.headers.get("x-ms-correlation-request-id") ??
+    res.headers.get("x-ms-request-id") ??
+    res.headers.get("request-id") ?? undefined;
+}
+
+/**
+ * Run an authenticated request and, when the service answers 401 for a token
+ * from a cached source, drop the cache and try once more with a fresh token.
+ * An az-cli token is already fresh, and a supplied `token` cannot be renewed,
+ * so neither is retried.
+ */
+async function withAuthRetry(
+  aud: "arm" | "graph",
+  opts: AzOptions | undefined,
+  send: (token: string) => Promise<Response>,
+): Promise<Response> {
+  const auth = authFor(opts);
+  let res = await send(await getToken(aud, auth, cliRunner, opts?.signal));
+  const mode = resolveAuthMode(auth);
+  if (res.status === 401 && mode !== "az-cli" && mode !== "token") {
+    await res.body?.cancel();
+    dropCachedTokens();
+    res = await send(await getToken(aud, auth, cliRunner, opts?.signal));
+  }
+  return res;
+}
+
 /**
  * `fetch` with a per-attempt timeout, cancellation, and retry with backoff
  * (honouring Retry-After) on 429/5xx for idempotent methods only.
@@ -243,11 +369,26 @@ async function fetchWithRetry(
 ): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const attempts = IDEMPOTENT.has(method) ? httpRetryPolicy.attempts : 1;
+  const headers = { "User-Agent": USER_AGENT, ...(init.headers ?? {}) };
   for (let attempt = 1;; attempt++) {
-    const res = await fetch(url, {
-      ...init,
-      signal: callSignal(opts, opts?.timeoutMs ?? HTTP_TIMEOUT_MS),
-    });
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...init,
+        headers,
+        signal: callSignal(opts, opts?.timeoutMs ?? HTTP_TIMEOUT_MS),
+      });
+    } catch (err) {
+      // A dropped connection or DNS blip on an idempotent request is worth
+      // another attempt; a cancelled run is not.
+      if (attempt >= attempts || opts?.signal?.aborted) throw err;
+      if (httpRetryPolicy.baseDelayMs > 0) {
+        await new Promise((r) =>
+          setTimeout(r, httpRetryPolicy.baseDelayMs * 2 ** (attempt - 1))
+        );
+      }
+      continue;
+    }
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= attempts) return res;
     await res.body?.cancel();
@@ -275,29 +416,59 @@ function parseBody(text: string): unknown {
   }
 }
 
+/** Run the az CLI for credential and cloud lookups (never re-routed). */
+const cliRunner = (args: string[]) => az(args, undefined);
+
+/** Credential settings for a call: the model's, or the az login session. */
+function authFor(opts?: AzOptions): AzureAuthArgs {
+  return opts?.azure ?? { auth: "az-cli" };
+}
+
+/** GET a URL with a bearer token, for the api backend. */
+async function armGetJson(
+  url: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<{ status: number; data: unknown; requestId?: string }> {
+  const res = await fetchWithRetry(url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+  }, { signal });
+  return {
+    status: res.status,
+    data: parseBody(await res.text()),
+    requestId: requestIds(res),
+  };
+}
+
 /**
- * Acquire a Microsoft Graph access token from the active `az login` session.
- * The token arrives in `az`'s JSON output (never on a command line) and lives
- * only in memory for the duration of the request — it is never logged or
- * persisted.
+ * Throw unless `url` is on the configured cloud's Microsoft Graph origin. For
+ * callers that follow `@odata.nextLink` with their own fetch.
  */
-export async function graphToken(): Promise<string> {
-  const result = (await az(
-    [
-      "account",
-      "get-access-token",
-      "--resource",
-      "https://graph.microsoft.com",
-    ],
-    undefined,
-  )) as { accessToken?: string } | null;
-  const token = result?.accessToken;
-  if (!token) {
+export async function assertGraphUrl(
+  url: string,
+  opts?: AzOptions,
+): Promise<void> {
+  const base = (await resolveCloud(authFor(opts), cliRunner)).graph;
+  if (!sameOrigin(url, base)) {
     throw new Error(
-      "Could not acquire a Microsoft Graph access token from the active az session",
+      `Graph: refusing to send the token to a URL outside ${base}`,
     );
   }
-  return token;
+}
+
+/** The Microsoft Graph base URL (no version) of the configured cloud. */
+export async function graphBaseUrl(opts?: AzOptions): Promise<string> {
+  return (await resolveCloud(authFor(opts), cliRunner)).graph;
+}
+
+/**
+ * Acquire a Microsoft Graph access token from the source the model's `auth`
+ * setting selects (the az login session when no options are given). The token
+ * lives only in memory and is never logged or persisted.
+ */
+export async function graphToken(opts?: AzOptions): Promise<string> {
+  return await getToken("graph", authFor(opts), cliRunner, opts?.signal);
 }
 
 /**
@@ -312,15 +483,20 @@ export async function graphRequest(
   body?: unknown,
   opts?: AzOptions,
 ): Promise<{ status: number; data: unknown }> {
-  const token = await graphToken();
-  const res = await fetchWithRetry(`https://graph.microsoft.com/v1.0${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  }, opts);
+  const cloud = await resolveCloud(authFor(opts), cliRunner);
+  const res = await withAuthRetry(
+    "graph",
+    opts,
+    (token) =>
+      fetchWithRetry(`${cloud.graph}/v1.0${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }, opts),
+  );
   const text = await res.text();
   // A non-JSON body (a gateway HTML error page, say) keeps its status and
   // arrives as { nonJsonBody } rather than throwing a JSON SyntaxError.
@@ -328,27 +504,11 @@ export async function graphRequest(
 }
 
 /**
- * Acquire an Azure Resource Manager access token from the active `az login`
- * session. Same handling as {@link graphToken} — the token arrives in `az`'s
- * JSON output, lives only in memory, and is never logged or persisted.
+ * Acquire an Azure Resource Manager access token from the source the model's
+ * `auth` setting selects (the az login session when no options are given).
  */
-export async function armToken(): Promise<string> {
-  const result = (await az(
-    [
-      "account",
-      "get-access-token",
-      "--resource",
-      "https://management.azure.com",
-    ],
-    undefined,
-  )) as { accessToken?: string } | null;
-  const token = result?.accessToken;
-  if (!token) {
-    throw new Error(
-      "Could not acquire an ARM access token from the active az session",
-    );
-  }
-  return token;
+export async function armToken(opts?: AzOptions): Promise<string> {
+  return await getToken("arm", authFor(opts), cliRunner, opts?.signal);
 }
 
 /**
@@ -356,8 +516,9 @@ export async function armToken(): Promise<string> {
  * URL. Used for control-plane APIs the `az` CLI covers poorly or not at all —
  * Cost Management queries, Resource Graph, and Consumption reservation
  * recommendations — where the CLI either lacks the verb or requires an
- * optional CLI extension. Throws on non-2xx so callers get the ARM error text
- * rather than silently parsing an error envelope.
+ * optional CLI extension. A public-cloud URL is retargeted to the configured
+ * cloud's Resource Manager host. Throws on non-2xx so callers get the ARM
+ * error text rather than silently parsing an error envelope.
  */
 export async function armRequest(
   method: string,
@@ -365,18 +526,39 @@ export async function armRequest(
   body?: unknown,
   opts?: AzOptions,
 ): Promise<unknown> {
-  const token = await armToken();
-  const res = await fetchWithRetry(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  }, opts);
+  const cloud = await resolveCloud(authFor(opts), cliRunner);
+  const target = url.replace(
+    /^https:\/\/management\.azure\.com(?=[/:?]|$)/i,
+    cloud.arm,
+  );
+  // The token only goes to the Resource Manager origin. Callers feed this
+  // function nextLinks from earlier responses, so check every URL.
+  if (!sameOrigin(target, cloud.arm)) {
+    throw new Error(
+      `ARM ${method}: refusing to send the token to a URL outside ${cloud.arm}`,
+    );
+  }
+  const res = await withAuthRetry(
+    "arm",
+    opts,
+    (token) =>
+      fetchWithRetry(target, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }, opts),
+  );
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`ARM ${method} ${res.status}: ${text.slice(0, 600)}`);
+    const id = requestIds(res);
+    throw new Error(
+      `ARM ${method} ${res.status}: ${text.slice(0, 600)}${
+        id ? ` [request ${id}]` : ""
+      }`,
+    );
   }
   return parseBody(text);
 }

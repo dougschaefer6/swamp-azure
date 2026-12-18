@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -110,7 +111,7 @@ async function azDelete(
   context: AzureMethodContext,
 ): Promise<boolean> {
   try {
-    await az(cmdArgs, subscriptionId, { signal: context.signal });
+    await az(cmdArgs, subscriptionId, azOpts(context));
     return true;
   } catch (err) {
     if (isAzNotFound(err)) return false;
@@ -279,7 +280,7 @@ const DeletePeeringArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-vnet",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -306,6 +307,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -349,11 +357,10 @@ export const model = {
         context.logger.info("Listing VNets in {scope}", {
           scope: rg ?? "the subscription",
         });
-        const vnets = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const vnets =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} VNets", { count: vnets.length });
 
@@ -393,7 +400,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vnet",
@@ -425,7 +432,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Synced VNet {name}", { name: args.name });
         const handle = await context.writeResource(
@@ -492,7 +499,7 @@ export const model = {
           what: `VNet ${rg}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             location: normRegion(args.location),
             addressPrefixes: args.addressPrefixes,
@@ -613,7 +620,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} subnets in {vnet}", {
@@ -662,7 +669,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const instanceName = vnetInstance(rg, args.vnetName, args.subnetName);
         const handle = await context.writeResource(
@@ -726,7 +733,7 @@ export const model = {
           what: `subnet ${rg}/${args.vnetName}/${args.subnetName}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             addressPrefix: args.addressPrefix,
             nsg: args.nsgName
@@ -837,7 +844,7 @@ export const model = {
               rg,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as
             | Record<string, unknown>
             | undefined ?? undefined;
@@ -891,9 +898,7 @@ export const model = {
           });
         }
 
-        const subnet = await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        });
+        const subnet = await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Updated subnet {subnet} in {vnet}", {
           subnet: args.subnetName,
@@ -985,7 +990,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} peerings for {vnet}", {
@@ -1078,7 +1083,7 @@ export const model = {
           what: `peering ${rg}/${args.vnetName}/${args.peeringName}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             remoteVnetId: args.remoteVnetId.toLowerCase(),
             allowVirtualNetworkAccess: args.allowVnetAccess,

@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   type AzureCheckContext,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -170,7 +171,7 @@ const GetDefinitionArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-role-assignment",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -189,6 +190,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -236,11 +244,10 @@ export const model = {
           cmdArgs.push("--fill-role-definition-name", "false");
         }
 
-        const assignments = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const assignments =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} role assignments", {
           count: assignments.length,
@@ -310,12 +317,11 @@ export const model = {
 
         let assignment: Record<string, unknown>;
         try {
-          assignment = (await az(cmdArgs, g.subscriptionId, {
-            signal: context.signal,
-          })) as Record<
-            string,
-            unknown
-          >;
+          assignment =
+            (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Record<
+              string,
+              unknown
+            >;
           context.logger.info("Granted {role} to {assignee} at {scope}", {
             role: args.role,
             assignee: args.assignee,
@@ -337,7 +343,7 @@ export const model = {
               args.role,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>>;
           if (!existing || existing.length === 0) throw err;
           assignment = existing[0];
@@ -376,7 +382,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info("Deleted role assignment {id}", { id: args.id });
         } catch (err) {
           if (isAzNotFound(err)) {
@@ -404,11 +410,10 @@ export const model = {
         if (args.scope) cmdArgs.push("--scope", args.scope);
         if (args.filter) cmdArgs.push("--filter", args.filter);
 
-        const denials = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const denials =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} deny assignments", {
           count: denials.length,
@@ -439,11 +444,10 @@ export const model = {
         const cmdArgs = ["role", "definition", "list"];
         if (args.customOnly) cmdArgs.push("--custom-role-only", "true");
 
-        const definitions = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const definitions =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} role definitions", {
           count: definitions.length,
@@ -476,7 +480,7 @@ export const model = {
         const definitions = (await az(
           ["role", "definition", "list", "--name", args.name],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         if (!definitions || definitions.length === 0) {
@@ -503,7 +507,7 @@ export const model = {
       execute: async (context: AzureCheckContext) => {
         const g = context.globalArgs;
         try {
-          await az(["account", "show"], g.subscriptionId);
+          await az(["account", "show"], g.subscriptionId, azOpts(context));
           return { pass: true };
         } catch (err) {
           return {

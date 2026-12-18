@@ -9,6 +9,7 @@ import {
   slugify,
 } from "./_face_client.ts";
 import {
+  azOpts,
   ConfirmArg,
   DryRunArg,
   httpCall,
@@ -204,7 +205,7 @@ const GetPersonGroupTrainingStatusArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-face",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureFaceGlobalArgsSchema,
   upgrades: [
     {
@@ -224,6 +225,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -462,7 +470,7 @@ export const model = {
               `/persongroups/${
                 encodeURIComponent(args.personGroupId)
               }/persons/${encodeURIComponent(topPersonId)}`,
-              { signal: context.signal },
+              azOpts(context),
             );
             topUserData = String(
               (person as Record<string, unknown>)?.userData ?? "",
@@ -623,7 +631,7 @@ export const model = {
           context.globalArgs,
           "GET",
           "/persongroups",
-          { query, signal: context.signal },
+          { query, ...azOpts(context) },
         );
         const groups = Array.isArray(data) ? data : [];
         // A full page means there may be more: page on with start=nextStart.
@@ -687,7 +695,7 @@ export const model = {
           context.globalArgs,
           "DELETE",
           `/persongroups/${encodeURIComponent(args.personGroupId)}`,
-          { signal: context.signal, allowStatus: [404] },
+          { ...azOpts(context), allowStatus: [404] },
         );
         if (res.status === 404) {
           // Only Face's own "this group does not exist" counts as already
@@ -863,7 +871,7 @@ export const model = {
           context.globalArgs,
           "GET",
           `/persongroups/${encodeURIComponent(args.personGroupId)}/persons`,
-          { query, signal: context.signal },
+          { query, ...azOpts(context) },
         );
         const persons = Array.isArray(data) ? data : [];
         const top = Number(query.top);
@@ -932,7 +940,7 @@ export const model = {
           context.globalArgs,
           "POST",
           `/persongroups/${encodeURIComponent(args.personGroupId)}/train`,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info(
           "Training started for PersonGroup {pg} — poll getPersonGroupTrainingStatus",
@@ -956,7 +964,7 @@ export const model = {
           context.globalArgs,
           "GET",
           `/persongroups/${encodeURIComponent(args.personGroupId)}/training`,
-          { signal: context.signal },
+          azOpts(context),
         );
         const d = (data ?? {}) as Record<string, unknown>;
         const status = String(d.status ?? "unknown");

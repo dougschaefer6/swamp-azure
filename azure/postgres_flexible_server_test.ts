@@ -214,7 +214,7 @@ Deno.test("listFirewallRules passes --name and writes each rule", async () => {
       "flexible-server",
       "firewall-rule",
       "list",
-      "--name",
+      "--server-name",
       "pg1",
       "--resource-group",
       "rg",

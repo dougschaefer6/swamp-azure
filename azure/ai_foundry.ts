@@ -2,6 +2,8 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  type AzOptions,
+  azOpts,
   type AzureCheckContext,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -129,7 +131,7 @@ const MAX_ARM_PAGES = 50;
  */
 async function armListAll(
   url: string,
-  signal?: AbortSignal,
+  opts?: AzOptions,
 ): Promise<{ items: Array<Record<string, unknown>>; truncated: boolean }> {
   const items: Array<Record<string, unknown>> = [];
   let next: string | undefined = url;
@@ -137,7 +139,7 @@ async function armListAll(
     const response = (await az(
       ["rest", "--method", "get", "--url", next],
       undefined,
-      { signal },
+      opts,
     )) as {
       value?: Array<Record<string, unknown>>;
       nextLink?: string | null;
@@ -300,7 +302,7 @@ const ListUsageArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-ai-foundry",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -322,6 +324,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -388,11 +397,10 @@ export const model = {
         context.logger.info("Listing AI service accounts in {scope}", {
           scope: rg ?? "subscription",
         });
-        let accounts = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        let accounts =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
         if (args.kind) {
           accounts = accounts.filter((a) => a.kind === args.kind);
         }
@@ -437,7 +445,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Got AI service account {name}", {
           name: args.name,
@@ -472,7 +480,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Synced AI service account {name}", {
           name: args.name,
@@ -495,7 +503,7 @@ export const model = {
         context: AzureMethodContext,
       ) => {
         const g = context.globalArgs;
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
         context.logger.info("Listing model deployments ({scope})", {
           scope: args.accountName ?? "all accounts in scope",
         });
@@ -637,7 +645,7 @@ export const model = {
           deployment: args.deploymentName,
           account: args.accountName,
         });
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
         const showArgs = [
           "cognitiveservices",
           "account",
@@ -760,7 +768,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info(
             "Deleted deployment {deployment} from {account}",
             { deployment: args.deploymentName, account: args.accountName },
@@ -794,7 +802,7 @@ export const model = {
         }/projects?api-version=${FOUNDRY_API_VERSION}`;
         const { items: projects, truncated } = await armListAll(
           url,
-          context.signal,
+          azOpts(context),
         );
         if (truncated) {
           logWarning(
@@ -851,7 +859,7 @@ export const model = {
         }/connections?api-version=${FOUNDRY_API_VERSION}`;
         const { items: connections, truncated } = await armListAll(
           url,
-          context.signal,
+          azOpts(context),
         );
         if (truncated) {
           logWarning(
@@ -907,7 +915,7 @@ export const model = {
         const models = (await az(
           ["cognitiveservices", "model", "list", "--location", args.location],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} deployable models in {location}", {
@@ -936,7 +944,7 @@ export const model = {
         const usages = (await az(
           ["cognitiveservices", "usage", "list", "--location", args.location],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} usage entries in {location}", {
@@ -963,7 +971,7 @@ export const model = {
       execute: async (context: AzureCheckContext) => {
         const g = context.globalArgs;
         try {
-          await az(["account", "show"], g.subscriptionId);
+          await az(["account", "show"], g.subscriptionId, azOpts(context));
           return { pass: true };
         } catch (err) {
           return {

@@ -9,6 +9,7 @@
  */
 
 import { httpRetryPolicy } from "./_helpers.ts";
+import { resetAuthCache } from "./_auth.ts";
 
 // Tests never sleep between HTTP retries.
 httpRetryPolicy.baseDelayMs = 0;
@@ -67,6 +68,8 @@ export function routes(
 
 /** Replace `Deno.Command` with a fake `az`. Always call `restore()`. */
 export function fakeAz(handler: AzHandler): AzFake {
+  // Tokens and the detected cloud are cached per process; start clean.
+  resetAuthCache();
   const calls: string[][] = [];
   const commands: string[] = [];
   const original = Object.getOwnPropertyDescriptor(Deno, "Command");

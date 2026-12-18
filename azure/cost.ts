@@ -1,7 +1,10 @@
 import { z } from "npm:zod@4.3.6";
 import {
   armRequest,
+  asAzOpts,
   az,
+  type AzOptions,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   logWarning,
@@ -169,15 +172,17 @@ const AdvisorSchema = z
  */
 async function armListAll(
   url: string,
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<{ items: Array<Record<string, unknown>>; truncated: boolean }> {
   const items: Array<Record<string, unknown>> = [];
   let next: string | undefined = url;
   for (let page = 0; next && page < MAX_COST_PAGES; page++) {
-    const res = (await armRequest("GET", next, undefined, { signal })) as {
-      value?: Array<Record<string, unknown>>;
-      nextLink?: string | null;
-    } | null;
+    const res = (await armRequest("GET", next, undefined, asAzOpts(signal))) as
+      | {
+        value?: Array<Record<string, unknown>>;
+        nextLink?: string | null;
+      }
+      | null;
     items.push(...(res?.value ?? []));
     next = res?.nextLink ?? undefined;
   }
@@ -223,17 +228,17 @@ function buildBenefitFilter(opts: {
 async function costPost(
   url: string,
   body: unknown,
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<unknown> {
   const waits = [15_000, 30_000, 60_000];
   for (let attempt = 0;; attempt++) {
     try {
-      return await armRequest("POST", url, body, { signal });
+      return await armRequest("POST", url, body, asAzOpts(signal));
     } catch (err) {
       if (attempt >= waits.length || !/ARM POST 429/.test(String(err))) {
         throw err;
       }
-      await abortableDelay(waits[attempt], signal);
+      await abortableDelay(waits[attempt], asAzOpts(signal).signal);
     }
   }
 }
@@ -303,7 +308,7 @@ async function metric(
   days: number,
   subscriptionId: string,
   interval = "P1D",
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<MetricRead> {
   try {
     const res = (await az(
@@ -325,7 +330,7 @@ async function metric(
         aggregation,
       ],
       subscriptionId,
-      { signal },
+      asAzOpts(signal),
     )) as {
       value?: Array<{
         timeseries?: Array<{ data?: Array<Record<string, number>> }>;
@@ -363,7 +368,7 @@ async function metricByDimension(
   days: number,
   subscriptionId: string,
   interval = "PT6H",
-  signal?: AbortSignal,
+  signal?: AbortSignal | AzOptions,
 ): Promise<{ values: Map<string, number>; error?: string }> {
   const out = new Map<string, number>();
   try {
@@ -388,7 +393,7 @@ async function metricByDimension(
         `${dimension} eq '*'`,
       ],
       subscriptionId,
-      { signal },
+      asAzOpts(signal),
     )) as {
       value?: Array<{
         timeseries?: Array<{
@@ -548,7 +553,7 @@ const ListMarkupRulesArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-cost",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -568,6 +573,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -650,7 +662,7 @@ export const model = {
           `${ARM}/subscriptions/${g.subscriptionId}/providers/Microsoft.CostManagement/query?api-version=${COST_API}`;
         let pages = 0;
         while (next && pages < MAX_COST_PAGES) {
-          const res = (await costPost(next, body, context.signal)) as {
+          const res = (await costPost(next, body, azOpts(context))) as {
             properties?: {
               columns?: Array<{ name: string }>;
               rows?: unknown[][];
@@ -745,9 +757,7 @@ export const model = {
 
         const cmd = ["vm", "list", "-d"];
         if (rg) cmd.push("--resource-group", rg);
-        const vms = (await az(cmd, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
+        const vms = (await az(cmd, g.subscriptionId, azOpts(context))) as Array<
           Record<string, string | Record<string, string>>
         >;
 
@@ -772,7 +782,7 @@ export const model = {
               args.days,
               g.subscriptionId,
               "P1D",
-              context.signal,
+              azOpts(context),
             ),
             metric(
               id,
@@ -781,7 +791,7 @@ export const model = {
               args.days,
               g.subscriptionId,
               "P1D",
-              context.signal,
+              azOpts(context),
             ),
             metric(
               id,
@@ -790,7 +800,7 @@ export const model = {
               args.days,
               g.subscriptionId,
               "P1D",
-              context.signal,
+              azOpts(context),
             ),
             metric(
               id,
@@ -799,7 +809,7 @@ export const model = {
               args.days,
               g.subscriptionId,
               "P1D",
-              context.signal,
+              azOpts(context),
             ),
           ]);
           const [avgCpu, maxCpu, netIn, netOut] = reads.map((r) => r.value);
@@ -921,7 +931,7 @@ export const model = {
           days: args.days,
           scope: rg ?? "subscription",
         });
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
 
         // --- Firewalls: in the data path at all, and are its rules shadowed? ---
         try {
@@ -1109,7 +1119,7 @@ export const model = {
                 args.days,
                 g.subscriptionId,
                 "PT5M",
-                context.signal,
+                azOpts(context),
               );
               const peakBytesPerSec = peak.value;
               if (peak.error) {
@@ -1159,7 +1169,7 @@ export const model = {
                   args.days,
                   g.subscriptionId,
                   "PT6H",
-                  context.signal,
+                  azOpts(context),
                 ),
                 metricByDimension(
                   id,
@@ -1168,7 +1178,7 @@ export const model = {
                   args.days,
                   g.subscriptionId,
                   "PT6H",
-                  context.signal,
+                  azOpts(context),
                 ),
               ]);
               const ingressByConn = ingress.values;
@@ -1335,7 +1345,7 @@ export const model = {
                 ...(skipToken ? { $skipToken: skipToken } : {}),
               },
             },
-            { signal: context.signal },
+            azOpts(context),
           )) as {
             data?: Array<Record<string, unknown>>;
             $skipToken?: string;
@@ -1441,7 +1451,7 @@ export const model = {
             `?api-version=${ADVISOR_API}&$filter=${
               encodeURIComponent("Category eq 'Cost'")
             }`,
-          context.signal,
+          azOpts(context),
         );
         let truncated = advisor.truncated;
 
@@ -1472,7 +1482,7 @@ export const model = {
         try {
           const consumption = await armListAll(
             `${ARM}/subscriptions/${g.subscriptionId}/providers/Microsoft.Consumption/reservationRecommendations?api-version=${CONSUMPTION_API}`,
-            context.signal,
+            azOpts(context),
           );
           truncated = truncated || consumption.truncated;
           reservationRecs = consumption.items.map((r) => {
@@ -1581,7 +1591,7 @@ export const model = {
         });
         const { items: recs, truncated } = await armListAll(
           url,
-          context.signal,
+          azOpts(context),
         );
         if (truncated) {
           logWarning(
@@ -1658,7 +1668,7 @@ export const model = {
           `/billingProfiles/${args.billingProfileId}` +
           `/providers/Microsoft.CostManagement/markupRules?api-version=${COST_API}`;
         context.logger.info("listMarkupRules on a billing profile");
-        const listed = await armListAll(url, context.signal);
+        const listed = await armListAll(url, azOpts(context));
         if (listed.truncated) {
           logWarning(
             context.logger,

@@ -13,6 +13,7 @@
 import {
   az,
   azCall,
+  azOpts,
   type AzureDataHandle,
   type AzureMethodContext,
   type FieldDiff,
@@ -74,15 +75,14 @@ export async function convergeCreate(
       desired: c.desired,
       compare: c.view ? { view: c.view } : undefined,
       calls: [azCall(c.createArgs, c.subscriptionId)],
-      write: () =>
-        az(c.createArgs, c.subscriptionId, { signal: context.signal }),
+      write: () => az(c.createArgs, c.subscriptionId, azOpts(context)),
       applyDiff: c.updateArgsFor
         ? (diff, current) => {
           const argv = c.updateArgsFor!(diff, current);
           if (!Array.isArray(argv)) return argv;
           return {
             calls: [azCall(argv, c.subscriptionId)],
-            write: () => az(argv, c.subscriptionId, { signal: context.signal }),
+            write: () => az(argv, c.subscriptionId, azOpts(context)),
           };
         }
         : undefined,

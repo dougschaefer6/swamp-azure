@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   type AzureCheckContext,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
@@ -149,7 +150,7 @@ const DeleteArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-ai-search",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -171,6 +172,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -201,7 +209,7 @@ export const model = {
       ) => {
         const g = context.globalArgs;
         const rg = args.resourceGroup || g.resourceGroup;
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
         context.logger.info("Listing AI Search services in {scope}", {
           scope: rg ?? "subscription",
         });
@@ -302,7 +310,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "service",
@@ -334,7 +342,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Synced AI Search service {name}", {
           name: args.name,
@@ -382,7 +390,7 @@ export const model = {
           name: args.name,
         });
         let service: Record<string, unknown>;
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
         const showArgs = [
           "search",
           "service",
@@ -492,7 +500,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info("Deleted AI Search service {name}", {
             name: args.name,
           });
@@ -519,7 +527,7 @@ export const model = {
       execute: async (context: AzureCheckContext) => {
         const g = context.globalArgs;
         try {
-          await az(["account", "show"], g.subscriptionId);
+          await az(["account", "show"], g.subscriptionId, azOpts(context));
           return { pass: true };
         } catch (err) {
           return {

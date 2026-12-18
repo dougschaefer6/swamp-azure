@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -380,7 +381,7 @@ const AssignIdentityArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-vm",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -404,6 +405,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request. runCommand's script lines are exempt, since PowerShell and batch syntax legitimately put '@' there.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -452,11 +460,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const vms = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const vms =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} VMs", { count: vms.length });
 
@@ -496,7 +503,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",
@@ -528,7 +535,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Synced VM {name}", { name: args.name });
         const handle = await context.writeResource(
@@ -560,7 +567,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "instanceView",
@@ -660,7 +667,7 @@ export const model = {
               "--show-details",
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Record<string, unknown> | null>;
 
         const networkDeclared = args.vnetName !== undefined ||
@@ -697,7 +704,7 @@ export const model = {
             const raw = await az(
               ["network", "nic", "show", "--ids", primary.id],
               undefined,
-              { signal: context.signal },
+              azOpts(context),
             ) as Record<string, unknown> | null;
             nic = raw ? nicView(raw) : missing;
           } catch (err) {
@@ -786,7 +793,7 @@ export const model = {
             },
             calls: [azCall(cmdArgs, g.subscriptionId)],
             write: async () => {
-              await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+              await az(cmdArgs, g.subscriptionId, azOpts(context));
               context.logger.info(
                 "Created VM {name} ({size}) in {location}",
                 { name: args.name, size, location: args.location },
@@ -804,7 +811,7 @@ export const model = {
                       rg,
                     ],
                     g.subscriptionId,
-                    { signal: context.signal },
+                    azOpts(context),
                   ) as Record<string, unknown>;
                   const statuses = (view.statuses ?? []) as Array<
                     Record<string, string>
@@ -845,8 +852,7 @@ export const model = {
               ];
               return {
                 calls: [azCall(argv, g.subscriptionId)],
-                write: () =>
-                  az(argv, g.subscriptionId, { signal: context.signal }),
+                write: () => az(argv, g.subscriptionId, azOpts(context)),
               };
             },
             childConfig: "its OS profile, NICs and disks",
@@ -894,7 +900,7 @@ export const model = {
           });
         }
 
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Initiated deletion of VM {name}", {
           name: args.name,
@@ -929,7 +935,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Start sent for VM {name}; waiting for running", {
           name: args.name,
@@ -947,7 +953,7 @@ export const model = {
                 rg,
               ],
               g.subscriptionId,
-              { signal: context.signal },
+              azOpts(context),
             ) as Record<string, unknown>;
             const statuses = (view.statuses ?? []) as Array<
               Record<string, string>
@@ -974,7 +980,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const observed = (vm as Record<string, unknown> | null)?.powerState;
         if (reached) {
@@ -1033,7 +1039,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Stopped VM {name}", { name: args.name });
 
@@ -1048,7 +1054,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",
@@ -1085,7 +1091,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Deallocated VM {name}", { name: args.name });
 
@@ -1100,7 +1106,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",
@@ -1136,7 +1142,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Restarted VM {name}", { name: args.name });
 
@@ -1151,7 +1157,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",
@@ -1189,7 +1195,7 @@ export const model = {
             calls: [azCall(cmdArgs, g.subscriptionId)],
           });
         }
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Resized VM {name} to {size}", {
           name: args.name,
@@ -1207,7 +1213,7 @@ export const model = {
             "--show-details",
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",
@@ -1229,7 +1235,7 @@ export const model = {
         const sizes = await az(
           ["vm", "list-sizes", "--location", args.location],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         const sizeList = sizes as Array<Record<string, unknown>>;
@@ -1285,7 +1291,7 @@ export const model = {
         }
 
         const result = await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
+          ...azOpts(context),
           // Keep script text out of the thrown error if az echoes it back.
           secrets: args.scripts,
           // Script lines legitimately contain '@' after '=' (PowerShell
@@ -1352,7 +1358,7 @@ export const model = {
           });
         }
 
-        await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+        await az(cmdArgs, g.subscriptionId, azOpts(context));
         context.logger.info("Assigned managed identity to VM {name}", {
           name: args.name,
         });
@@ -1362,7 +1368,7 @@ export const model = {
         const vm = await az(
           ["vm", "show", "--name", args.name, "--resource-group", rg],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "vm",

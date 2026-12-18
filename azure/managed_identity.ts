@@ -8,6 +8,7 @@ import {
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -181,7 +182,7 @@ function identityInstanceName(
  */
 export const model = {
   type: "@dougschaefer/azure-managed-identity",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -205,6 +206,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -238,11 +246,10 @@ export const model = {
         const rg = args.resourceGroup || g.resourceGroup;
         if (rg) cmdArgs.push("--resource-group", rg);
 
-        const identities = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const identities =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} managed identities", {
           count: identities.length,
@@ -281,7 +288,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "identity",
@@ -312,7 +319,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "identity",
@@ -362,7 +369,7 @@ export const model = {
             (await az(
               ["identity", "show", "--name", args.name, "--resource-group", rg],
               g.subscriptionId,
-              { signal: context.signal },
+              azOpts(context),
             )) as Record<string, unknown> | null,
           desired: {
             location: args.location.replace(/\s+/g, ""),
@@ -375,8 +382,7 @@ export const model = {
             }),
           },
           calls: [azCall(cmdArgs, g.subscriptionId)],
-          write: () =>
-            az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          write: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           childConfig:
             "its principal and client ids, federated credentials and every role assignment granted to it",
           applyDiff: (diff) => {
@@ -397,8 +403,7 @@ export const model = {
             ];
             return {
               calls: [azCall(upd, g.subscriptionId)],
-              write: () =>
-                az(upd, g.subscriptionId, { signal: context.signal }),
+              write: () => az(upd, g.subscriptionId, azOpts(context)),
             };
           },
           persist: (record) =>
@@ -454,9 +459,7 @@ export const model = {
           });
         }
 
-        const id = await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        });
+        const id = await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Updated managed identity {name}", {
           name: args.name,
@@ -492,7 +495,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info(
@@ -577,16 +580,15 @@ export const model = {
           target: `${rg}/${args.identityName}/${args.name}`,
           what: `Federated credential ${args.name} on ${args.identityName}`,
           read: async () =>
-            (await az(showArgs, g.subscriptionId, {
-              signal: context.signal,
-            })) as Record<string, unknown> | null,
+            (await az(showArgs, g.subscriptionId, azOpts(context))) as
+              | Record<string, unknown>
+              | null,
           desired,
           // Issuer and subject are matched exactly: OIDC claims are
           // case-sensitive.
           compare: { caseInsensitive: false },
           calls: [azCall(cmdArgs, g.subscriptionId)],
-          write: () =>
-            az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          write: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           // A federated credential has no child configuration: the update
           // verb re-points issuer/subject/audiences in place. Changing it
           // re-points workload-identity trust, hence the confirm.
@@ -595,8 +597,7 @@ export const model = {
             const full = ["identity", "federated-credential", ...upd];
             return {
               calls: [azCall(full, g.subscriptionId)],
-              write: () =>
-                az(full, g.subscriptionId, { signal: context.signal }),
+              write: () => az(full, g.subscriptionId, azOpts(context)),
             };
           },
           persist: (record) =>
@@ -642,7 +643,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info(
             "Deleted federated credential {name} from {identity}",
             { name: args.name, identity: args.identityName },
@@ -689,7 +690,7 @@ export const model = {
           });
         }
         try {
-          await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+          await az(cmdArgs, g.subscriptionId, azOpts(context));
           context.logger.info("Deleted managed identity {name}", {
             name: args.name,
           });

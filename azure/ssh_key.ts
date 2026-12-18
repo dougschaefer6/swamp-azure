@@ -8,6 +8,7 @@ import { deletionResource, idempotentDelete } from "./_rg_scoped.ts";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -104,7 +105,7 @@ function sshKeyInstanceName(
  */
 export const model = {
   type: "@dougschaefer/azure-ssh-key",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -126,6 +127,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -155,11 +163,10 @@ export const model = {
           cmdArgs.push("--resource-group", rg);
         }
 
-        const keys = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const keys =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} SSH public keys", {
           count: keys.length,
@@ -198,7 +205,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "sshKey",
@@ -229,7 +236,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "sshKey",
@@ -277,7 +284,7 @@ export const model = {
           az(
             ["sshkey", "show", "--name", args.name, "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           );
         const { dataHandles } = await convergeCreate(context, args, {
           method: "create",
@@ -300,8 +307,7 @@ export const model = {
             }),
           },
           calls: [azCall(cmdArgs, g.subscriptionId)],
-          write: () =>
-            az(cmdArgs, g.subscriptionId, { signal: context.signal }),
+          write: () => az(cmdArgs, g.subscriptionId, azOpts(context)),
           childConfig: "the key material every VM provisioned from it trusts",
           applyDiff: (diff, current) => {
             const bad = firstNonUpdatable(diff, ["tags."]);
@@ -331,8 +337,7 @@ export const model = {
             ];
             return {
               calls: [azCall(upd, g.subscriptionId)],
-              write: () =>
-                az(upd, g.subscriptionId, { signal: context.signal }),
+              write: () => az(upd, g.subscriptionId, azOpts(context)),
             };
           },
           reread: show,
@@ -385,9 +390,9 @@ export const model = {
             await az(
               ["sshkey", "show", "--name", args.name, "--resource-group", rg],
               g.subscriptionId,
-              { signal: context.signal },
+              azOpts(context),
             );
-            await az(cmdArgs, g.subscriptionId, { signal: context.signal });
+            await az(cmdArgs, g.subscriptionId, azOpts(context));
           },
         });
       },

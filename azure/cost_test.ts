@@ -95,12 +95,16 @@ Deno.test("queryCosts POSTs the query body, follows nextLink, and totals rows", 
     assertEquals(body.dataset.grouping, [{ type: "Dimension", name: "Meter" }]);
     assertEquals(f.http.calls[1].url, `${ARM}/next-page`);
     assertEquals(f.http.calls[1].body, first.body);
-    // Token comes from az, without --subscription.
-    assertEquals(f.az.calls[0], [
+    // Token comes from az.
+    assertEquals(f.az.calls.find((c) => c[1] === "get-access-token"), [
       "account",
       "get-access-token",
       "--resource",
       "https://management.azure.com",
+      // Scoped to the model's subscription, so a subscription in another
+      // tenant than the CLI's current one still authenticates.
+      "--subscription",
+      SUB_ID,
       "--output",
       "json",
     ]);

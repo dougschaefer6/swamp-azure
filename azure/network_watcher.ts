@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   DryRunArg,
@@ -272,7 +273,7 @@ const SetFlowLogArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-network-watcher",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -295,6 +296,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -338,7 +346,7 @@ export const model = {
         const watchers = (await az(
           ["network", "watcher", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} Network Watchers", {
@@ -375,7 +383,7 @@ export const model = {
         const watchers = (await az(
           ["network", "watcher", "list"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>> | null;
         const watcher = (watchers ?? []).find((w) =>
           String(w.name).toLowerCase() === args.watcherName.toLowerCase() &&
@@ -396,7 +404,7 @@ export const model = {
             String(watcher.location),
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} flow logs", {
@@ -440,7 +448,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} connection monitors", {
@@ -498,9 +506,7 @@ export const model = {
           });
         }
 
-        const result = await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        });
+        const result = await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info(
           "Connectivity test: {source} -> {dest}:{port} ({protocol})",
@@ -599,7 +605,7 @@ export const model = {
           const target = (await az(
             ["resource", "show", "--ids", readId],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as { location?: string } | null;
           if (!target?.location) {
             throw new Error(
@@ -625,7 +631,7 @@ export const model = {
               args.name,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Record<string, unknown> | null;
         } catch (err) {
           if (!isAzNotFound(err)) throw err;
@@ -696,12 +702,11 @@ export const model = {
           });
         }
 
-        const flowLog = (await az(cmd, g.subscriptionId, {
-          signal: context.signal,
-        })) as Record<
-          string,
-          unknown
-        >;
+        const flowLog =
+          (await az(cmd, g.subscriptionId, azOpts(context))) as Record<
+            string,
+            unknown
+          >;
 
         context.logger.info(
           "Flow log {name} on {target}: enabled={enabled} retention={days}d trafficAnalytics={ta}",

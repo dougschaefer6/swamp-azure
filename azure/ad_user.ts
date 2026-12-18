@@ -1,11 +1,14 @@
 import { z } from "npm:zod@4.3.6";
 import {
+  assertGraphUrl,
   az,
+  azOpts,
   type AzureCheckContext,
   type AzureMethodContext,
   DryRunArg,
   type EntraGlobalArgs,
   EntraGlobalArgsSchema,
+  graphBaseUrl,
   graphRequest,
   graphToken,
   HTTP_TIMEOUT_MS,
@@ -218,7 +221,7 @@ const AuditDirectoryRolesArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-ad-user",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: EntraGlobalArgsSchema,
   upgrades: [
     {
@@ -237,6 +240,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -299,10 +309,9 @@ export const model = {
         const cmdArgs = ["ad", "user", "list"];
         if (args.filter) cmdArgs.push("--filter", args.filter);
 
-        const users =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const users = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("Found {count} users", { count: users.length });
 
@@ -330,7 +339,7 @@ export const model = {
         const user = (await az(
           ["ad", "user", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "user",
@@ -351,7 +360,7 @@ export const model = {
         const user = (await az(
           ["ad", "user", "show", "--id", args.id],
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         )) as Record<string, unknown>;
         const handle = await context.writeResource(
           "user",
@@ -400,7 +409,7 @@ export const model = {
             "GET",
             path,
             undefined,
-            { signal: context.signal },
+            azOpts(context),
           );
           if (status !== 200) {
             throw new Error(
@@ -415,9 +424,7 @@ export const model = {
           pages++;
           const next = body["@odata.nextLink"];
           // nextLink is absolute; graphRequest re-applies the v1.0 prefix.
-          path = next
-            ? next.replace("https://graph.microsoft.com/v1.0", "")
-            : null;
+          path = next ? next.replace(/^https:\/\/[^/]+\/v1\.0/, "") : null;
         }
 
         const users = raw
@@ -473,10 +480,9 @@ export const model = {
         const cmdArgs = ["ad", "user", "get-member-groups", "--id", args.id];
         if (args.securityEnabledOnly) cmdArgs.push("--security-enabled-only");
 
-        const groups =
-          (await az(cmdArgs, undefined, { signal: context.signal })) as Array<
-            Record<string, unknown>
-          >;
+        const groups = (await az(cmdArgs, undefined, azOpts(context))) as Array<
+          Record<string, unknown>
+        >;
 
         context.logger.info("User {id} is a member of {count} groups", {
           id: args.id,
@@ -542,7 +548,7 @@ export const model = {
           "POST",
           "/users",
           body,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         if (status === 201) {
@@ -617,7 +623,7 @@ export const model = {
           "GET",
           `/users/${encodeURIComponent(args.userPrincipalName)}?$select=id`,
           undefined,
-          { signal: context.signal },
+          azOpts(context),
         );
         const userId = (who.data as { id?: string } | null)?.id;
         if (who.status !== 200 || !userId) {
@@ -627,7 +633,7 @@ export const model = {
             }`,
           );
         }
-        const token = await graphToken();
+        const token = await graphToken(azOpts(context));
         const out: Record<string, unknown>[] = [];
         let truncated = false;
         // One query over months times out (HTTP 504), so walk the range in
@@ -640,12 +646,15 @@ export const model = {
               new Date(w).toISOString()
             } and createdDateTime lt ${new Date(wEnd).toISOString()} and ` +
             `(signInEventTypes/any(t: t eq 'interactiveUser' or t eq 'nonInteractiveUser'))`;
-          let url: string | null =
-            `https://graph.microsoft.com/beta/auditLogs/signIns?$top=500&$filter=${
-              encodeURIComponent(filter)
-            }`;
+          let url: string | null = `${await graphBaseUrl(
+            azOpts(context),
+          )}/beta/auditLogs/signIns?$top=500&$filter=${
+            encodeURIComponent(filter)
+          }`;
           let attempts = 0;
           while (url) {
+            // nextLinks come from the response: keep the token on Graph.
+            await assertGraphUrl(url, azOpts(context));
             const res = await fetch(url, {
               headers: { Authorization: `Bearer ${token}` },
               signal: context.signal
@@ -798,7 +807,7 @@ export const model = {
             count: args.ids.length,
           },
         );
-        const opts = { signal: context.signal };
+        const opts = azOpts(context);
         const assignments: Array<{ principalId: string; role: string }> = [];
         let path: string | null =
           "/roleManagement/directory/roleAssignments?$expand=roleDefinition&$top=999";
@@ -832,9 +841,7 @@ export const model = {
             }
           }
           const next = body["@odata.nextLink"];
-          path = next
-            ? next.replace("https://graph.microsoft.com/v1.0", "")
-            : null;
+          path = next ? next.replace(/^https:\/\/[^/]+\/v1\.0/, "") : null;
         }
 
         const byPrincipal = new Map<string, string[]>();
@@ -930,9 +937,7 @@ export const model = {
               }
             }
             const next = body["@odata.nextLink"];
-            gpath = next
-              ? next.replace("https://graph.microsoft.com/v1.0", "")
-              : null;
+            gpath = next ? next.replace(/^https:\/\/[^/]+\/v1\.0/, "") : null;
           }
 
           const effectiveRoles = [
@@ -978,9 +983,10 @@ export const model = {
         "Verify the active az login session can reach the Entra directory before provisioning a user.",
       labels: ["live"],
       appliesTo: ["provision"],
-      execute: async (_context: AzureCheckContext<EntraGlobalArgs>) => {
+      execute: async (context: AzureCheckContext<EntraGlobalArgs>) => {
         try {
           await az(["ad", "signed-in-user", "show"], undefined, {
+            ...azOpts(context),
             timeoutMs: 60_000,
           });
           return { pass: true };

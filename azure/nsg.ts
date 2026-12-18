@@ -2,6 +2,7 @@ import { z } from "npm:zod@4.3.6";
 import {
   az,
   azCall,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   ConfirmArg,
@@ -294,7 +295,7 @@ const ApplyRuleSetArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-nsg",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -318,6 +319,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -362,11 +370,10 @@ export const model = {
         context.logger.info("Listing NSGs in {scope}", {
           scope: rg ?? "the subscription",
         });
-        const nsgs = (await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        })) as Array<
-          Record<string, unknown>
-        >;
+        const nsgs =
+          (await az(cmdArgs, g.subscriptionId, azOpts(context))) as Array<
+            Record<string, unknown>
+          >;
 
         context.logger.info("Found {count} NSGs", { count: nsgs.length });
 
@@ -407,7 +414,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "nsg",
@@ -439,7 +446,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         context.logger.info("Synced NSG {name}", { name: args.name });
         const handle = await context.writeResource(
@@ -498,7 +505,7 @@ export const model = {
           what: `NSG ${rg}/${args.name}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             location: normRegion(args.location),
             tags: declaredTags(args.tags),
@@ -598,7 +605,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         context.logger.info("Found {count} rules in NSG {nsg}", {
@@ -646,7 +653,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
         const handle = await context.writeResource(
           "rule",
@@ -734,7 +741,7 @@ export const model = {
           what: `NSG rule ${rg}/${args.nsgName}/${args.ruleName}`,
           args,
           subscriptionId: g.subscriptionId,
-          read: () => az(show, g.subscriptionId, { signal: context.signal }),
+          read: () => az(show, g.subscriptionId, azOpts(context)),
           desired: {
             priority: args.priority,
             direction: args.direction,
@@ -885,9 +892,7 @@ export const model = {
           });
         }
 
-        const rule = await az(cmdArgs, g.subscriptionId, {
-          signal: context.signal,
-        });
+        const rule = await az(cmdArgs, g.subscriptionId, azOpts(context));
 
         context.logger.info("Updated rule {rule} in NSG {nsg}", {
           rule: args.ruleName,
@@ -982,7 +987,7 @@ export const model = {
             rg,
           ],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         const byName = new Map<string, Record<string, unknown>>();
@@ -1079,9 +1084,7 @@ export const model = {
         if (!args.dryRun) {
           for (const step of steps.ordered) {
             try {
-              await az(argvFor(step), g.subscriptionId, {
-                signal: context.signal,
-              });
+              await az(argvFor(step), g.subscriptionId, azOpts(context));
               const past = step.verb === "create"
                 ? "created"
                 : step.verb === "update"
@@ -1285,7 +1288,7 @@ async function azDelete(
   context: AzureMethodContext,
 ): Promise<boolean> {
   try {
-    await az(cmdArgs, subscriptionId, { signal: context.signal });
+    await az(cmdArgs, subscriptionId, azOpts(context));
     return true;
   } catch (err) {
     if (isAzNotFound(err)) return false;

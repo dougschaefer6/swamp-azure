@@ -1,6 +1,7 @@
 import { z } from "npm:zod@4.3.6";
 import {
   az,
+  azOpts,
   AzureGlobalArgsSchema,
   type AzureMethodContext,
   logWarning,
@@ -163,7 +164,7 @@ const ExportTemplateArgs = z.object({
  */
 export const model = {
   type: "@dougschaefer/azure-topology",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   globalArguments: AzureGlobalArgsSchema,
   upgrades: [
     {
@@ -182,6 +183,13 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "No change to this model's arguments, methods or resource data. Every az call now refuses an argument az would read as an @file reference (a value starting with '@', or with '@' right after its first '='); such a value used to make az read a local file into the request.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description:
+        "Adds the backend (cli or api), auth, cloud, clientId, clientSecret and accessToken global arguments (and tenantId where the model is subscription-scoped). " +
+        "All are optional or defaulted, so an existing definition keeps running on the az CLI and the az login session unchanged. No change to methods' arguments or to resource data.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -327,7 +335,7 @@ export const model = {
         const limit = limiter(AZ_CONCURRENCY);
         const results = await Promise.all(
           typeMap.map((t) =>
-            limit(() => az(t.cmd, g.subscriptionId, { signal: context.signal }))
+            limit(() => az(t.cmd, g.subscriptionId, azOpts(context)))
               .then((r) => ({
                 ...t,
                 items: (r || []) as Array<Record<string, unknown>>,
@@ -534,7 +542,7 @@ export const model = {
           const allRgs = (await az(
             ["group", "list"],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>>;
 
           // Collect resources across all RGs, at most AZ_CONCURRENCY az
@@ -542,7 +550,7 @@ export const model = {
           // diagram marked incomplete) rather than silently drawn as empty.
           const limit = limiter(AZ_CONCURRENCY);
           const list = (cmd: string[], scope: string) =>
-            limit(() => az(cmd, g.subscriptionId, { signal: context.signal }))
+            limit(() => az(cmd, g.subscriptionId, azOpts(context)))
               .then((r) => (r || []) as Array<Record<string, unknown>>)
               .catch((err) => {
                 failedListings.push({ scope, error: String(err) });
@@ -940,37 +948,37 @@ export const model = {
           az(
             ["network", "vnet", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["network", "nsg", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["network", "route-table", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["network", "public-ip", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["network", "nat", "gateway", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["network", "firewall", "list", "--resource-group", rg],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
           az(
             ["vm", "list", "--resource-group", rg, "--show-details"],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           ) as Promise<Array<Record<string, unknown>>>,
         ]);
 
@@ -1191,7 +1199,7 @@ export const model = {
         const vms = (await az(
           ["vm", "list", "--resource-group", rg, "--show-details"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         const items: Array<{
@@ -1276,7 +1284,7 @@ export const model = {
         const storageAccounts = (await az(
           ["storage", "account", "list", "--resource-group", rg],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         for (const acct of storageAccounts) {
@@ -1296,7 +1304,7 @@ export const model = {
         const sqlServers = (await az(
           ["sql", "server", "list", "--resource-group", rg],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         for (const server of sqlServers) {
@@ -1311,7 +1319,7 @@ export const model = {
               rg,
             ],
             g.subscriptionId,
-            { signal: context.signal },
+            azOpts(context),
           )) as Array<Record<string, unknown>>;
 
           for (const db of dbs) {
@@ -1333,7 +1341,7 @@ export const model = {
         const firewalls = (await az(
           ["network", "firewall", "list", "--resource-group", rg],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         )) as Array<Record<string, unknown>>;
 
         for (const fw of firewalls) {
@@ -1399,7 +1407,7 @@ export const model = {
         const template = await az(
           ["group", "export", "--name", rg, "--include-comments"],
           g.subscriptionId,
-          { signal: context.signal },
+          azOpts(context),
         );
 
         context.logger.info("Exported ARM template for {rg}", { rg });
