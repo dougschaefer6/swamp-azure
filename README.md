@@ -37,52 +37,57 @@ downstream workflows.
 
 ## Models
 
-| Model Type                       | Description                                                                                                                                                                              |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `azure-vm`                       | Virtual machines with full lifecycle, remote command execution, and size enumeration                                                                                                     |
-| `azure-disk`                     | Managed disks with orphan detection                                                                                                                                                      |
-| `azure-vnet`                     | Virtual networks, subnets, and peering connections                                                                                                                                       |
-| `azure-nsg`                      | Network security groups and security rules                                                                                                                                               |
-| `azure-firewall`                 | Azure Firewall instances, policies, and rule collection groups                                                                                                                           |
-| `azure-route-table`              | Route tables and user-defined routes                                                                                                                                                     |
-| `azure-public-ip`                | Public IP addresses (Standard/Basic, Static/Dynamic)                                                                                                                                     |
-| `azure-nat-gateway`              | NAT gateways for outbound connectivity                                                                                                                                                   |
-| `azure-load-balancer`            | Load balancers with backend pool and health probe enumeration                                                                                                                            |
-| `azure-application-gateway`      | Application gateways (read and delete)                                                                                                                                                   |
-| `azure-bastion`                  | Bastion hosts for secure VM access                                                                                                                                                       |
-| `azure-private-endpoint`         | Private endpoints with private DNS zone enumeration                                                                                                                                      |
-| `azure-key-vault`                | Key Vault lifecycle                                                                                                                                                                      |
-| `azure-sql`                      | SQL logical servers and databases                                                                                                                                                        |
-| `azure-ssh-key`                  | SSH public key resources (Microsoft.Compute/sshPublicKeys) with full lifecycle                                                                                                           |
-| `azure-storage-account`          | Storage accounts (Blob, File, Table, Queue), blob upload and download, legal holds, and blob data protection                                                                             |
-| `azure-managed-identity`         | User-assigned managed identities                                                                                                                                                         |
-| `azure-ad-user`                  | Entra ID users — directory reads and group memberships                                                                                                                                   |
-| `azure-ad-group`                 | Entra ID groups — lifecycle and membership management                                                                                                                                    |
-| `azure-ad-service-principal`     | Entra ID service principals — reads and credential-expiry auditing                                                                                                                       |
-| `azure-ad-app-registration`      | Entra ID app registrations — reads and credential-expiry auditing                                                                                                                        |
-| `azure-role-assignment`          | Azure RBAC role assignments and definitions                                                                                                                                              |
-| `azure-policy`                   | Azure Policy assignments, definitions, initiatives, and compliance state                                                                                                                 |
-| `azure-defender`                 | Microsoft Defender for Cloud pricing, secure score, assessments, and alerts                                                                                                              |
-| `azure-monitor`                  | Metric alerts, activity log alerts, action groups, and diagnostic settings                                                                                                               |
-| `azure-network-watcher`          | Network Watcher instances, flow logs (VNet/subnet/NIC, with Traffic Analytics), connection monitors, and connectivity checks                                                             |
-| `azure-dns`                      | DNS zones and records with full record type support                                                                                                                                      |
-| `azure-devops`                   | Projects, repos, pipelines, builds, work items, service connections, variable groups, pull requests, and agent pools                                                                     |
-| `azure-vwan`                     | Virtual WANs, hubs, hub connections, VPN sites, and VPN gateways                                                                                                                         |
-| `azure-resource-group`           | Resource group lifecycle                                                                                                                                                                 |
-| `azure-topology`                 | Subscription-wide inventory, Mermaid diagrams, cost estimation, and ARM template export                                                                                                  |
-| `azure-face`                     | Azure AI Vision Face REST API — detect faces, manage PersonGroups, enroll Persons (Entra objectId in userData), train, and run 1:N identify for identity-aware room workflows            |
-| `azure-ai-foundry`               | Azure AI Foundry / AI Services — accounts, model deployments (create/delete), Foundry projects and connections, per-region model catalog and quota                                       |
-| `azure-ai-search`                | Azure AI Search service lifecycle — the retrieval layer behind Foundry RAG agents                                                                                                        |
-| `azure-cosmos`                   | Cosmos DB inventory — accounts, SQL databases, and containers (read-only)                                                                                                                |
-| `azure-staticwebapp`             | Static Web Apps inventory — sites and deployment environments (read-only)                                                                                                                |
-| `azure-servicebus`               | Service Bus inventory — namespaces, queues, topics, and subscriptions with message-depth attributes (read-only)                                                                          |
-| `azure-eventgrid`                | Event Grid inventory — topics, system topics, and event subscriptions (read-only)                                                                                                        |
-| `azure-postgres-flexible-server` | PostgreSQL Flexible Server inventory — servers, databases, and firewall rules (read-only)                                                                                                |
-| `azure-recovery-services-vault`  | Recovery Services vaults, backup items and policies; vault create, vault backup properties, and VM protection enrollment                                                                 |
-| `azure-resource-provider`        | Resource provider registration state; register a provider namespace on the subscription                                                                                                  |
-| `azure-log-analytics-workspace`  | Log Analytics workspace inventory (read-only)                                                                                                                                            |
-| `azure-network-interface`        | Network interface inventory (read-only)                                                                                                                                                  |
-| `azure-cost`                     | Actual billed spend and cost optimization — Cost Management queries, VM utilization evidence, network-spend auditing, orphan sweeps, and Advisor/reservation recommendations (read-only) |
+The extension ships 44 model types, each available as its own
+`@dougschaefer/azure-*` type. The table summarizes what each type covers, and
+the full method list for every type is in the
+[Method Reference](#method-reference) further down.
+
+| Model Type                       | Description                                                                                                                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `azure-vm`                       | Virtual machines with full lifecycle, remote command execution, and size enumeration                                                                                                    |
+| `azure-disk`                     | Managed disks with orphan detection                                                                                                                                                     |
+| `azure-vnet`                     | Virtual networks, subnets, and peering connections                                                                                                                                      |
+| `azure-nsg`                      | Network security groups and security rules                                                                                                                                              |
+| `azure-firewall`                 | Azure Firewall instances, policies, and rule collection groups                                                                                                                          |
+| `azure-route-table`              | Route tables and user-defined routes                                                                                                                                                    |
+| `azure-public-ip`                | Public IP addresses (Standard/Basic, Static/Dynamic)                                                                                                                                    |
+| `azure-nat-gateway`              | NAT gateways for outbound connectivity                                                                                                                                                  |
+| `azure-load-balancer`            | Load balancers with backend pool and health probe enumeration                                                                                                                           |
+| `azure-application-gateway`      | Application gateways (read and delete)                                                                                                                                                  |
+| `azure-bastion`                  | Bastion hosts for secure VM access                                                                                                                                                      |
+| `azure-private-endpoint`         | Private endpoints with private DNS zone enumeration                                                                                                                                     |
+| `azure-key-vault`                | Key Vault lifecycle                                                                                                                                                                     |
+| `azure-sql`                      | SQL logical servers and databases                                                                                                                                                       |
+| `azure-ssh-key`                  | SSH public key resources (Microsoft.Compute/sshPublicKeys) with full lifecycle                                                                                                          |
+| `azure-storage-account`          | Storage accounts (Blob, File, Table, Queue), blob upload and download, legal holds, and blob data protection                                                                            |
+| `azure-managed-identity`         | User-assigned managed identities                                                                                                                                                        |
+| `azure-ad-user`                  | Entra ID users: directory reads and group memberships                                                                                                                                   |
+| `azure-ad-group`                 | Entra ID groups: lifecycle and membership management                                                                                                                                    |
+| `azure-ad-service-principal`     | Entra ID service principals: reads and credential-expiry auditing                                                                                                                       |
+| `azure-ad-app-registration`      | Entra ID app registrations: reads and credential-expiry auditing                                                                                                                        |
+| `azure-role-assignment`          | Azure RBAC role assignments and definitions                                                                                                                                             |
+| `azure-policy`                   | Azure Policy assignments, definitions, initiatives, and compliance state                                                                                                                |
+| `azure-defender`                 | Microsoft Defender for Cloud pricing, secure score, assessments, and alerts                                                                                                             |
+| `azure-monitor`                  | Metric alerts, activity log alerts, action groups, and diagnostic settings                                                                                                              |
+| `azure-network-watcher`          | Network Watcher instances, flow logs (VNet/subnet/NIC, with Traffic Analytics), connection monitors, and connectivity checks                                                            |
+| `azure-dns`                      | DNS zones and records with full record type support                                                                                                                                     |
+| `azure-devops`                   | Projects, repos, pipelines, builds, work items, service connections, variable groups, pull requests, and agent pools                                                                    |
+| `azure-vwan`                     | Virtual WANs, hubs, hub connections, VPN sites, and VPN gateways                                                                                                                        |
+| `azure-resource-group`           | Resource group lifecycle                                                                                                                                                                |
+| `azure-topology`                 | Subscription-wide inventory, Mermaid diagrams, cost estimation, and ARM template export                                                                                                 |
+| `azure-face`                     | Azure AI Vision Face REST API: detect faces, manage PersonGroups, enroll Persons (Entra objectId in userData), train, and run 1:N identify for identity-aware room workflows            |
+| `azure-ai-foundry`               | Azure AI Foundry / AI Services: accounts, model deployments (create/delete), Foundry projects and connections, per-region model catalog and quota                                       |
+| `azure-ai-search`                | Azure AI Search service lifecycle, the retrieval layer behind Foundry RAG agents                                                                                                        |
+| `azure-cosmos`                   | Cosmos DB inventory: accounts, SQL databases, and containers (read-only)                                                                                                                |
+| `azure-staticwebapp`             | Static Web Apps inventory: sites and deployment environments (read-only)                                                                                                                |
+| `azure-servicebus`               | Service Bus inventory: namespaces, queues, topics, and subscriptions with message-depth attributes (read-only)                                                                          |
+| `azure-eventgrid`                | Event Grid inventory: topics, system topics, and event subscriptions (read-only)                                                                                                        |
+| `azure-postgres-flexible-server` | PostgreSQL Flexible Server inventory: servers, databases, and firewall rules (read-only)                                                                                                |
+| `azure-recovery-services-vault`  | Recovery Services vaults, backup items and policies; vault create, vault backup properties, and VM protection enrollment                                                                |
+| `azure-resource-provider`        | Resource provider registration state; register a provider namespace on the subscription                                                                                                 |
+| `azure-log-analytics-workspace`  | Log Analytics workspace inventory (read-only)                                                                                                                                           |
+| `azure-network-interface`        | Network interface inventory (read-only)                                                                                                                                                 |
+| `azure-cost`                     | Actual billed spend and cost optimization: Cost Management queries, VM utilization evidence, network-spend auditing, orphan sweeps, and Advisor/reservation recommendations (read-only) |
 
 ## Dry-run by default
 
@@ -140,6 +145,9 @@ confirm:
 - `azure-defender` `setPricing` to the `Free` tier, and `azure-policy`
   `createAssignment` with `enforcementMode: DoNotEnforce` (both reduce
   protection).
+
+Where the method must read first to know (uploadBlob, setDiagnosticSetting,
+applyRuleSet), it refuses after that read and before any write.
 
 The following creates read the resource first and converge on it rather than
 overwriting it:
@@ -216,8 +224,8 @@ takes `allowPartialFailure: true` for callers that report failed entries
 themselves. The `addProjectsToGroupRules` dry run sends nothing to Azure DevOps,
 not even a server-side preview.
 
-Where the method must read first to know (uploadBlob, setDiagnosticSetting,
-applyRuleSet), it refuses after that read and before any write.
+The table below lists every gated method by model, and marks the ones that also
+need `confirm: true` to run live.
 
 | Model                           | Gated methods (`[confirm]` = also needs `confirm: true` to run live)                                                                                                                                                                                       |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -283,7 +291,18 @@ reads a dict-typed value that names an existing file.
 
 ## Method Reference
 
+Each model type's methods are listed below in the same order as the Models
+table. Every method that changes state follows the gating described under
+[Dry-run by default](#dry-run-by-default), and where a type has behaviour a
+one-line description cannot carry (a pre-flight check, a convergence rule, a
+cost trap), I explain it in prose around its table.
+
 ### azure-vm
+
+The VM model covers the full lifecycle from `create` through `deallocate` and
+`delete`, along with remote command execution through the Azure VM agent and
+size enumeration per region. `create` converges on an existing VM rather than
+overwriting it, as described under [Dry-run by default](#dry-run-by-default).
 
 | Method            | Description                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -304,6 +323,9 @@ reads a dict-typed value that names an existing file.
 
 ### azure-disk
 
+Managed disk lifecycle, plus `listOrphaned`, which finds disks not attached to
+any VM so they can be reviewed before they keep billing unnoticed.
+
 | Method         | Description                                            |
 | -------------- | ------------------------------------------------------ |
 | `list`         | List managed disks in a resource group or subscription |
@@ -314,6 +336,11 @@ reads a dict-typed value that names an existing file.
 | `delete`       | Delete a managed disk                                  |
 
 ### azure-vnet
+
+Virtual networks along with their subnets and peering connections. `create`,
+`createSubnet` and `createPeering` converge on existing resources, and
+`updateSubnet` needs `confirm: true` when it would detach an NSG or route table
+or replace an attached one with a different one.
 
 | Method          | Description                                           |
 | --------------- | ----------------------------------------------------- |
@@ -332,6 +359,11 @@ reads a dict-typed value that names an existing file.
 | `deletePeering` | Delete a peering connection                           |
 
 ### azure-nsg
+
+Network security groups and their rules. `applyRuleSet` is the declarative path:
+it converges an NSG on a declared rule set, orders creates and updates so a
+reused priority never collides, and needs `confirm: true` only when
+`pruneUndeclared` would delete at least one undeclared rule.
 
 | Method         | Description                                                                                                                |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -378,6 +410,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-route-table
 
+Route tables and the user-defined routes inside them, with `create` and
+`createRoute` reading first and converging on what already exists.
+
 | Method        | Description                                           |
 | ------------- | ----------------------------------------------------- |
 | `list`        | List route tables in a resource group or subscription |
@@ -392,6 +427,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-public-ip
 
+Public IP addresses in either SKU (Standard or Basic) and either allocation
+method (Static or Dynamic).
+
 | Method   | Description                                         |
 | -------- | --------------------------------------------------- |
 | `list`   | List public IPs in a resource group or subscription |
@@ -402,6 +440,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-nat-gateway
 
+NAT gateways for outbound connectivity, with `create` reading first and
+converging on an existing gateway.
+
 | Method   | Description                                           |
 | -------- | ----------------------------------------------------- |
 | `list`   | List NAT gateways in a resource group or subscription |
@@ -411,6 +452,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 | `delete` | Delete a NAT gateway                                  |
 
 ### azure-load-balancer
+
+Load balancer lifecycle, with read access to each load balancer's backend
+address pools and health probes.
 
 | Method             | Description                                             |
 | ------------------ | ------------------------------------------------------- |
@@ -424,6 +468,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-application-gateway
 
+Application gateways are covered for reads and delete only; this model does not
+create or reconfigure them.
+
 | Method   | Description                                                   |
 | -------- | ------------------------------------------------------------- |
 | `list`   | List application gateways in a resource group or subscription |
@@ -432,6 +479,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 | `delete` | Delete an application gateway                                 |
 
 ### azure-bastion
+
+Bastion hosts for secure VM access. `create` requires an `AzureBastionSubnet` in
+the target VNet.
 
 | Method   | Description                                         |
 | -------- | --------------------------------------------------- |
@@ -442,6 +492,10 @@ this model does not create. `createPolicy` accepts the Basic tier.
 | `delete` | Delete a Bastion host                               |
 
 ### azure-private-endpoint
+
+Private endpoints to Azure services, plus `listPrivateDnsZones`, which lists the
+private DNS zones linked to an endpoint so name resolution can be checked
+alongside the endpoint itself.
 
 | Method                | Description                                                |
 | --------------------- | ---------------------------------------------------------- |
@@ -454,6 +508,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-key-vault
 
+Key Vault lifecycle. Soft delete is always on, and enabling purge protection on
+`create` needs `confirm: true` because it is irreversible.
+
 | Method   | Description                                                                   |
 | -------- | ----------------------------------------------------------------------------- |
 | `list`   | List Key Vaults in a resource group or subscription                           |
@@ -463,6 +520,10 @@ this model does not create. `createPolicy` accepts the Basic tier.
 | `delete` | Delete a Key Vault (soft delete aware)                                        |
 
 ### azure-sql
+
+SQL logical servers and the databases on them. `deleteServer` removes the server
+together with every database on it, so it carries the same `confirm` gate as
+every other delete.
 
 | Method           | Description                                                  |
 | ---------------- | ------------------------------------------------------------ |
@@ -479,8 +540,9 @@ this model does not create. `createPolicy` accepts the Basic tier.
 
 ### azure-ssh-key
 
-SSH public key resources (`Microsoft.Compute/sshPublicKeys`) wrapped via
-`az sshkey`. Used by VM provisioning to reference a centrally-managed key by ID.
+This model wraps SSH public key resources (`Microsoft.Compute/sshPublicKeys`)
+through `az sshkey`, so VM provisioning can reference a centrally-managed key by
+ID.
 
 | Method   | Description                                                           |
 | -------- | --------------------------------------------------------------------- |
@@ -491,6 +553,12 @@ SSH public key resources (`Microsoft.Compute/sshPublicKeys`) wrapped via
 | `delete` | Delete an SSH public key resource                                     |
 
 ### azure-storage-account
+
+Storage accounts, plus the blob operations that sit around them: listing
+containers and blobs as the signed-in principal rather than with an account key,
+uploading and downloading blobs, issuing a short-lived user-delegation SAS for
+uploads, managing container legal holds, and reading or setting blob data
+protection.
 
 | Method                     | Description                                                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -514,14 +582,14 @@ with `--skip-check-label live`).
 
 ### azure-managed-identity
 
-Covers workload identity federation as well as identity lifecycle: federated
-credentials let GitHub Actions, Kubernetes, or any OIDC issuer exchange its own
-token for the identity — no stored secret. `createFederatedCredential` matches
-the incoming token by exact `subject` or, on az CLI 2.87+, by a preview wildcard
-`claimsMatchingExpression` (exactly one of the two). It reads first: an
-identical credential is left alone, and one whose issuer, subject, expression or
-audiences differ is changed in place only with `confirm: true`, because that
-re-points who can act as the identity.
+This model covers workload identity federation as well as identity lifecycle:
+federated credentials let GitHub Actions, Kubernetes, or any OIDC issuer
+exchange its own token for the identity, so no secret is stored anywhere.
+`createFederatedCredential` matches the incoming token by exact `subject` or, on
+az CLI 2.87+, by a preview wildcard `claimsMatchingExpression` (exactly one of
+the two). It reads first: an identical credential is left alone, and one whose
+issuer, subject, expression or audiences differ is changed in place only with
+`confirm: true`, because that re-points who can act as the identity.
 
 | Method                      | Description                                                                                                                        |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -537,31 +605,32 @@ re-points who can act as the identity.
 
 ### azure-ad-user
 
-Tenant-scoped (Entra ID) — authenticates via the active `az login` session, no
-subscription. Reads, plus a security-conscious `provision` write.
+This model is tenant-scoped (Entra ID): it authenticates through the active
+`az login` session and takes no subscription. It is mostly reads, plus one
+security-conscious write, `provision`.
 
-| Method                | Description                                                                                                                                                                                                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list`                | List users, optionally narrowed by an OData `$filter`                                                                                                                                                                                                                                                |
-| `get`                 | Get a user by UPN or object id                                                                                                                                                                                                                                                                       |
-| `sync`                | Refresh stored state without making changes                                                                                                                                                                                                                                                          |
-| `listWithManagers`    | Sweep the directory once and record every user with their manager flattened onto the record                                                                                                                                                                                                          |
-| `getMemberGroups`     | List the groups a user belongs to (access review)                                                                                                                                                                                                                                                    |
-| `listSignIns`         | List a user's interactive and non-interactive sign-ins for a window, with a per-IP rollup (needs AuditLog.Read.All, Entra ID P1/P2)                                                                                                                                                                  |
-| `auditDirectoryRoles` | Resolve effective directory roles for one or more principals, including roles inherited through role-assignable groups                                                                                                                                                                               |
-| `provision`           | Create a user from non-secret fields via Microsoft Graph. A single-use temp password is generated in-process, sent in the request body (never in argv), set with force-change-on-next-sign-in, then discarded — never an input, returned, logged, persisted, or vaulted. The method persists nothing |
+| Method                | Description                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`                | List users, optionally narrowed by an OData `$filter`                                                                                                                                                                                                                                                                     |
+| `get`                 | Get a user by UPN or object id                                                                                                                                                                                                                                                                                            |
+| `sync`                | Refresh stored state without making changes                                                                                                                                                                                                                                                                               |
+| `listWithManagers`    | Sweep the directory once and record every user with their manager flattened onto the record                                                                                                                                                                                                                               |
+| `getMemberGroups`     | List the groups a user belongs to (access review)                                                                                                                                                                                                                                                                         |
+| `listSignIns`         | List a user's interactive and non-interactive sign-ins for a window, with a per-IP rollup (needs AuditLog.Read.All, Entra ID P1/P2)                                                                                                                                                                                       |
+| `auditDirectoryRoles` | Resolve effective directory roles for one or more principals, including roles inherited through role-assignable groups                                                                                                                                                                                                    |
+| `provision`           | Create a user from non-secret fields via Microsoft Graph. A single-use temp password is generated in-process, sent in the request body (never in argv), set with force-change-on-next-sign-in, then discarded; it is never an input, and it is never returned, logged, persisted, or vaulted. The method persists nothing |
 
 `provision` is the deliberate inverse of credential-bearing
 service-principal/app creation: a person's temp password is ephemeral, so
 nothing is kept; a service principal's minted secret is long-lived, so it would
-be captured into a vault. Guarded by a `live` `directory-access` pre-flight
-check (skip with `--skip-check-label live`).
+be captured into a vault. It is guarded by a `live` `directory-access`
+pre-flight check (skip with `--skip-check-label live`).
 
 ### azure-ad-group
 
-Tenant-scoped (Entra ID). Membership writes (`addMember`/`removeMember`) and
-group lifecycle (`create`/`delete`) touch live directory state — adding a member
-can grant access through group-based RBAC.
+This model is tenant-scoped (Entra ID). Membership writes
+(`addMember`/`removeMember`) and group lifecycle (`create`/`delete`) touch live
+directory state, and adding a member can grant access through group-based RBAC.
 
 | Method         | Description                                                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -577,24 +646,24 @@ can grant access through group-based RBAC.
 
 ### azure-ad-service-principal
 
-Tenant-scoped (Entra ID). `create-for-rbac` is excluded because it emits secret
-material. The provisioning-schema writes default to `dryRun: true`.
-`listCredentials` surfaces credential `endDateTime` for expiry auditing; secret
-values are never returned by Graph.
+This model is also tenant-scoped (Entra ID). I left `create-for-rbac` out
+because it emits secret material, and the provisioning-schema writes default to
+`dryRun: true`. `listCredentials` surfaces credential `endDateTime` for expiry
+auditing, and secret values are never returned by Graph.
 
-| Method                               | Description                                                                                           |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `list`                               | List service principals (require one of all/displayName/filter/spn)                                   |
-| `get`                                | Get a service principal by appId or object id                                                         |
-| `sync`                               | Refresh stored state without making changes                                                           |
-| `listCredentials`                    | List password/certificate credential metadata for expiry auditing                                     |
-| `listOwners`                         | List the owners of a service principal                                                                |
-| `listAppRoleAssignments`             | List principals (users/groups) assigned an app role — the source of truth for who actually has access |
-| `listSynchronizationJobs`            | List SCIM provisioning synchronization jobs configured on the service principal                       |
-| `getSynchronizationSchema`           | Read a provisioning job's schema: directories, attributes, and mapping rules                          |
-| `addSynchronizationAttribute`        | Add an attribute to a directory object in the job schema (idempotent; dry run by default)             |
-| `addSynchronizationAttributeMapping` | Add a direct source-to-target attribute mapping (idempotent; dry run by default)                      |
-| `restartSynchronizationJob`          | Restart a provisioning job, clearing its watermark (dry run by default)                               |
+| Method                               | Description                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `list`                               | List service principals (require one of all/displayName/filter/spn)                                          |
+| `get`                                | Get a service principal by appId or object id                                                                |
+| `sync`                               | Refresh stored state without making changes                                                                  |
+| `listCredentials`                    | List password/certificate credential metadata for expiry auditing                                            |
+| `listOwners`                         | List the owners of a service principal                                                                       |
+| `listAppRoleAssignments`             | List principals (users/groups) assigned an app role; this is the source of truth for who actually has access |
+| `listSynchronizationJobs`            | List SCIM provisioning synchronization jobs configured on the service principal                              |
+| `getSynchronizationSchema`           | Read a provisioning job's schema: directories, attributes, and mapping rules                                 |
+| `addSynchronizationAttribute`        | Add an attribute to a directory object in the job schema (idempotent; dry run by default)                    |
+| `addSynchronizationAttributeMapping` | Add a direct source-to-target attribute mapping (idempotent; dry run by default)                             |
+| `restartSynchronizationJob`          | Restart a provisioning job, clearing its watermark (dry run by default)                                      |
 
 The three synchronization write methods are guarded by a `live` `graph-access`
 pre-flight check that confirms the active az session can obtain a Microsoft
@@ -602,9 +671,9 @@ Graph token (skip with `--skip-check-label live`).
 
 ### azure-ad-app-registration
 
-Tenant-scoped (Entra ID). Read-only. `listCredentials` is the primary tool for
-catching expiring app secrets before they break an integration; secret values
-are never returned by Graph.
+This model is tenant-scoped (Entra ID) and read-only. `listCredentials` is the
+primary tool for catching expiring app secrets before they break an integration,
+and secret values are never returned by Graph.
 
 | Method            | Description                                                             |
 | ----------------- | ----------------------------------------------------------------------- |
@@ -616,26 +685,28 @@ are never returned by Graph.
 
 ### azure-role-assignment
 
-The direct complement to `azure-managed-identity` — granting an identity access
-to a Key Vault, Storage account, or resource group is a role assignment.
-Mutations change who can do what; verify principal, role, and scope first. On az
-CLI 2.87+ `list` also returns assignments inherited from management groups, and
-`fillPrincipalName: false` / `fillRoleDefinitionName: false` skip the per-row
-Graph and ARM name lookups for fast bulk audits.
+This model is the direct complement to `azure-managed-identity`, since granting
+an identity access to a Key Vault, Storage account, or resource group is a role
+assignment. Mutations change who can do what, so verify principal, role, and
+scope first. On az CLI 2.87+ `list` also returns assignments inherited from
+management groups, and `fillPrincipalName: false` /
+`fillRoleDefinitionName: false` skip the per-row Graph and ARM name lookups for
+fast bulk audits.
 
-| Method                | Description                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| `list`                | List role assignments at the subscription, a resource group, or an explicit scope     |
-| `listDenyAssignments` | List deny assignments — Azure-managed blocks that override any role grant (read-only) |
-| `create`              | Grant a principal a role at a scope                                                   |
-| `delete`              | Revoke a role assignment by its fully-qualified id                                    |
-| `listDefinitions`     | List role definitions (optionally custom-only)                                        |
-| `getDefinition`       | Get a role definition by role name (e.g. Contributor)                                 |
+| Method                | Description                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `list`                | List role assignments at the subscription, a resource group, or an explicit scope        |
+| `listDenyAssignments` | List deny assignments, the Azure-managed blocks that override any role grant (read-only) |
+| `create`              | Grant a principal a role at a scope                                                      |
+| `delete`              | Revoke a role assignment by its fully-qualified id                                       |
+| `listDefinitions`     | List role definitions (optionally custom-only)                                           |
+| `getDefinition`       | Get a role definition by role name (e.g. Contributor)                                    |
 
 ### azure-policy
 
-Governance via Azure Policy. Assignment mutations change enforcement — a
-Deny-mode assignment can block resource operations.
+Governance through Azure Policy: assignments, definitions, initiatives, and
+compliance state. Assignment mutations change enforcement, and a Deny-mode
+assignment can block resource operations.
 
 | Method                | Description                                                             |
 | --------------------- | ----------------------------------------------------------------------- |
@@ -650,8 +721,9 @@ Deny-mode assignment can block resource operations.
 
 ### azure-defender
 
-Microsoft Defender for Cloud posture and detections. `setPricing` changes
-billing and protection coverage.
+This model reads Microsoft Defender for Cloud posture and detections.
+`setPricing` changes billing and protection coverage, which is why moving a plan
+to the Free tier needs `confirm: true`.
 
 | Method                    | Description                                            |
 | ------------------------- | ------------------------------------------------------ |
@@ -664,6 +736,10 @@ billing and protection coverage.
 
 ### azure-monitor
 
+Azure Monitor alerting and diagnostics: metric alerts, activity log alerts,
+action groups, and the diagnostic settings that decide whether a resource's logs
+go anywhere at all.
+
 | Method                  | Description                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
 | `listMetricAlerts`      | List metric alerts in a resource group or subscription                                           |
@@ -674,14 +750,18 @@ billing and protection coverage.
 
 `setDiagnosticSetting` defaults to resource-specific (`Dedicated`) mode, which
 lands rows in per-category tables such as `AZFWNetworkRule` instead of the
-legacy catch-all `AzureDiagnostics` table — cheaper to ingest and far easier to
-query. Worth checking on anything expensive: a resource with no diagnostic
-setting emits nothing at all. Platform metrics still report that a firewall is
-evaluating rules, but without a diagnostic setting there is no record of what
-was allowed or denied, which means no incident investigation, no audit evidence,
-and no way to tune a policy from denies you never captured.
+legacy catch-all `AzureDiagnostics` table, which is cheaper to ingest and far
+easier to query. Worth checking on anything expensive: a resource with no
+diagnostic setting emits nothing at all. Platform metrics still report that a
+firewall is evaluating rules, but without a diagnostic setting there is no
+record of what was allowed or denied, which means no incident investigation, no
+audit evidence, and no way to tune a policy from denies you never captured.
 
 ### azure-network-watcher
+
+Network Watcher instances, flow logs, connection monitors, and on-demand
+connectivity checks. `checkConnectivity` is gated like a write because the test
+can install the Network Watcher agent extension on the source VM.
 
 | Method                   | Description                                                                                |
 | ------------------------ | ------------------------------------------------------------------------------------------ |
@@ -693,18 +773,22 @@ and no way to tune a policy from denies you never captured.
 
 Flow logs are the only record of which 5-tuples actually crossed the network.
 NSG and firewall rules state what is _permitted_, never what is _used_, so they
-cannot tell you whether a rule is load-bearing or dead — which makes them a poor
+cannot tell you whether a rule is load-bearing or dead, which makes them a poor
 basis for planning a change to the traffic path.
 
-`setFlowLog` derives the correct CLI flag from the target's resource ID, and
-**target a virtual network, not an NSG**: Azure blocked creation of new NSG flow
-logs on 2025-06-30 ahead of their 2027-09-30 retirement, and VNet flow logs
-supersede them with broader coverage. Existing NSG flow logs keep working until
-retirement. The flow log, its storage account, and any Traffic Analytics
+`setFlowLog` derives the correct CLI flag from the target's resource ID, and you
+should **target a virtual network, not an NSG**: Azure blocked creation of new
+NSG flow logs on 2025-06-30 ahead of their 2027-09-30 retirement, and VNet flow
+logs supersede them with broader coverage. Existing NSG flow logs keep working
+until retirement. The flow log, its storage account, and any Traffic Analytics
 workspace must all sit in the same region as the target. Traffic Analytics
 accepts a 10- or 60-minute interval; 10 costs materially more.
 
 ### azure-dns
+
+DNS zones and their records, with enum-validated record types. `createZone`, and
+`createRecord` for CNAME, read first and converge on what already exists, while
+other record types keep their own create behaviour.
 
 | Method            | Description                                                          |
 | ----------------- | -------------------------------------------------------------------- |
@@ -721,6 +805,13 @@ accepts a 10- or 60-minute interval; 10 costs materially more.
 | `exportZone`      | Export a DNS zone to a file                                          |
 
 ### azure-devops
+
+The DevOps model covers projects, repos, pipelines, builds, and work items, plus
+the organization-level pieces (service connections, variable groups, pull
+requests, agent pools, security groups, group rules and user entitlements) that
+come up once the workflows managing infrastructure also manage the project that
+deploys it. The fan-out methods record per-item outcomes as described under
+[Dry-run by default](#dry-run-by-default).
 
 | Method                         | Description                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -763,8 +854,7 @@ accepts a 10- or 60-minute interval; 10 costs materially more.
 I set reviewers per pull request in `createPullRequests` with
 `requiredReviewers` and `optionalReviewers`, each a list of emails, UPNs,
 identity ids or team names. The method adds them with
-`az repos pr reviewer
-add`, one call for each list, so I never have to look up
+`az repos pr reviewer add`, one call for each list, so I never have to look up
 an identity id first. It refuses `me` (the result would depend on who runs it)
 and any name az would read as an `@file` reference.
 
@@ -832,6 +922,9 @@ gateway, so treat it as a maintenance-window change.
 
 ### azure-resource-group
 
+Resource group lifecycle. `delete` removes the group with everything in it, so
+it needs `confirm: true` to run live.
+
 | Method   | Description                                  |
 | -------- | -------------------------------------------- |
 | `list`   | List resource groups in a subscription       |
@@ -842,13 +935,13 @@ gateway, so treat it as a maintenance-window change.
 ### azure-topology
 
 The topology model operates at the subscription level rather than on individual
-resources. The `inventory` method discovers all resources across 16 Azure
-resource types and produces per-resource data handles that downstream workflows
-can reference. The `generate` method builds Mermaid diagrams with Azure-branded
-colors and resource relationship mapping. The `costEstimate` method calls the
-Azure Retail Pricing API directly (no authentication required) to estimate
-monthly spend for VMs and firewalls. The `exportTemplate` method pulls the full
-ARM template for a resource group.
+resources. `inventory` discovers all resources across 16 Azure resource types
+and produces per-resource data handles that downstream workflows can reference,
+while `generate` builds Mermaid diagrams with Azure-branded colors and resource
+relationship mapping. For cost, `costEstimate` calls the Azure Retail Pricing
+API directly (no authentication required) to estimate monthly spend for VMs and
+firewalls, and `exportTemplate` pulls the full ARM template for a resource
+group.
 
 | Method           | Description                                                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -862,7 +955,7 @@ ARM template for a resource group.
 The Face model wraps the
 [Azure AI Vision Face REST API](https://learn.microsoft.com/rest/api/face/) for
 identity-aware room workflows. It is the only type in this extension that does
-not shell out to `az` — it is a data-plane REST service authenticated by a
+not shell out to `az`: it is a data-plane REST service authenticated by a
 per-resource subscription key, so it carries its own fetch-based client and its
 own global arguments (`endpoint`, `key`) supplied from vault. The recognition
 pipeline is: a camera frame goes to `detect` (returns ephemeral faceIds), those
@@ -892,11 +985,11 @@ call.
 
 ### azure-ai-foundry
 
-Azure AI Foundry and the AI Services accounts it is built on. `listDeployments`
-is a fan-out — omit `accountName` to sweep every account in the subscription in
-one run. Foundry projects and connections are read over ARM (the CLI does not
-expose them yet). Account keys are never fetched; data-plane credentials belong
-in vaults, following the `azure-face` pattern.
+This model covers Azure AI Foundry and the AI Services accounts it is built on.
+`listDeployments` is a fan-out: omit `accountName` to sweep every account in the
+subscription in one run. Foundry projects and connections are read over ARM (the
+CLI does not expose them yet). Account keys are never fetched; data-plane
+credentials belong in vaults, following the `azure-face` pattern.
 
 | Method             | Description                                                                                                 |
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -913,8 +1006,9 @@ in vaults, following the `azure-face` pattern.
 
 ### azure-ai-search
 
-The retrieval layer behind Foundry RAG agents. Admin/query keys are never
-fetched, and index/document operations are data plane and out of scope.
+Azure AI Search is the retrieval layer behind Foundry RAG agents, and this model
+manages the search service itself. Admin and query keys are never fetched, and
+index and document operations are data plane and out of scope.
 
 | Method   | Description                                                                   |
 | -------- | ----------------------------------------------------------------------------- |
@@ -926,8 +1020,8 @@ fetched, and index/document operations are data plane and out of scope.
 
 ### azure-cosmos
 
-Read-only Cosmos DB inventory over the SQL (Core) API surface. Keys and
-connection strings are deliberately excluded.
+This is a read-only Cosmos DB inventory over the SQL (Core) API surface, and
+keys and connection strings are deliberately excluded.
 
 | Method           | Description                                                 |
 | ---------------- | ----------------------------------------------------------- |
@@ -939,9 +1033,9 @@ connection strings are deliberately excluded.
 
 ### azure-staticwebapp
 
-Read-only Static Web Apps inventory. Creation is excluded (real deployments are
-repo/CI-wired); app settings and deployment tokens are secret material and never
-flow through model data.
+This is a read-only Static Web Apps inventory. Creation is excluded because real
+deployments are wired to a repo and CI, and app settings and deployment tokens
+are secret material that never flows through model data.
 
 | Method             | Description                                              |
 | ------------------ | -------------------------------------------------------- |
@@ -952,8 +1046,9 @@ flow through model data.
 
 ### azure-servicebus
 
-Read-only Service Bus inventory; queue/topic entities carry message-depth
-attributes for monitoring. Authorization rules and SAS keys are excluded.
+This is a read-only Service Bus inventory in which queue and topic entities
+carry message-depth attributes for monitoring. Authorization rules and SAS keys
+are excluded.
 
 | Method              | Description                                 |
 | ------------------- | ------------------------------------------- |
@@ -966,7 +1061,10 @@ attributes for monitoring. Authorization rules and SAS keys are excluded.
 
 ### azure-eventgrid
 
-Read-only Event Grid inventory.
+This is a read-only Event Grid inventory covering custom topics, system topics,
+and the event subscriptions on a source resource. Subscription destinations are
+stored with webhook URLs stripped of their query string (see
+[Stored record schemas](#stored-record-schemas)).
 
 | Method              | Description                                       |
 | ------------------- | ------------------------------------------------- |
@@ -978,9 +1076,9 @@ Read-only Event Grid inventory.
 
 ### azure-postgres-flexible-server
 
-Read-only inventory of the Flexible Server offering (not the retired single
-server). Server, database, and firewall lifecycle stay out of scope, and no
-method returns connection credentials. Contributed by
+This is a read-only inventory of the Flexible Server offering (not the retired
+single server). Server, database, and firewall lifecycle stay out of scope, and
+no method returns connection credentials. Contributed by
 [@NeilHanlon](https://github.com/NeilHanlon).
 
 | Method              | Description                                                        |
@@ -993,8 +1091,10 @@ method returns connection credentials. Contributed by
 
 ### azure-recovery-services-vault
 
-Backup posture, plus vault creation and VM protection enrollment. The read
-methods were contributed by [@NeilHanlon](https://github.com/NeilHanlon).
+This model reads backup posture and also handles vault creation and VM
+protection enrollment, with the immutability and soft-delete confirm gates
+described under [Dry-run by default](#dry-run-by-default). The read methods were
+contributed by [@NeilHanlon](https://github.com/NeilHanlon).
 
 | Method                | Description                                                                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1020,8 +1120,9 @@ resources of that provider can be created.
 
 ### azure-log-analytics-workspace
 
-Read-only workspace inventory — the ingestion side of Azure Monitor. Shared keys
-are never fetched. Contributed by [@NeilHanlon](https://github.com/NeilHanlon).
+This is a read-only workspace inventory for the ingestion side of Azure Monitor,
+and shared keys are never fetched. Contributed by
+[@NeilHanlon](https://github.com/NeilHanlon).
 
 | Method | Description                                                       |
 | ------ | ----------------------------------------------------------------- |
@@ -1031,8 +1132,8 @@ are never fetched. Contributed by [@NeilHanlon](https://github.com/NeilHanlon).
 
 ### azure-network-interface
 
-Read-only NIC inventory — the join point between VMs, subnets, NSGs, and IPs
-that `azure-topology` approximates. Contributed by
+This is a read-only NIC inventory. The NIC is the join point between VMs,
+subnets, NSGs, and IPs that `azure-topology` approximates. Contributed by
 [@NeilHanlon](https://github.com/NeilHanlon).
 
 | Method | Description                                                   |
@@ -1045,18 +1146,18 @@ that `azure-topology` approximates. Contributed by
 
 Actual billed spend, and the evidence needed to act on it. This is the
 counterpart to `azure-topology`'s `costEstimate`, which projects forward from
-resource config and Retail Pricing — `azure-cost` reports what was really billed
-and why. Every method is read-only.
+resource config and Retail Pricing, while `azure-cost` reports what was really
+billed and why. Every method is read-only.
 
-| Method                       | Description                                                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `queryCosts`                 | Billed cost from Cost Management, sliced by service, resource, meter, resource type, or resource group                                            |
-| `vmUtilization`              | Per-VM CPU and network utilization over a window, with an idle/oversized verdict                                                                  |
-| `auditNetworkSpend`          | Whether network plumbing earns its price — firewall in the data path, shadowed rules, gateway scale units vs. throughput, tunnels with no traffic |
-| `findOrphans`                | Unattached disks, unassociated public IPs, ownerless NICs, and stale snapshots via Resource Graph                                                 |
-| `advisorCostRecommendations` | Azure Advisor cost recommendations and Consumption reservation recommendations                                                                    |
-| `benefitRecommendations`     | Savings plan benefit recommendations from Cost Management, for the subscription or a billing scope                                                |
-| `listMarkupRules`            | Partner markup rules on a Microsoft Customer Agreement (partner) billing profile                                                                  |
+| Method                       | Description                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `queryCosts`                 | Billed cost from Cost Management, sliced by service, resource, meter, resource type, or resource group                                           |
+| `vmUtilization`              | Per-VM CPU and network utilization over a window, with an idle/oversized verdict                                                                 |
+| `auditNetworkSpend`          | Whether network plumbing earns its price: firewall in the data path, shadowed rules, gateway scale units vs. throughput, tunnels with no traffic |
+| `findOrphans`                | Unattached disks, unassociated public IPs, ownerless NICs, and stale snapshots via Resource Graph                                                |
+| `advisorCostRecommendations` | Azure Advisor cost recommendations and Consumption reservation recommendations                                                                   |
+| `benefitRecommendations`     | Savings plan benefit recommendations from Cost Management, for the subscription or a billing scope                                               |
+| `listMarkupRules`            | Partner markup rules on a Microsoft Customer Agreement (partner) billing profile                                                                 |
 
 Every record that comes from a paged or multi-part read carries `complete` (or
 `truncated`) and the list of what was skipped and why. A failed metric or
@@ -1065,15 +1166,15 @@ negative finding, and is logged as a `WARNING:` line.
 
 Three things worth knowing before acting on the output:
 
-**Group by `Meter`, not just `ServiceName`.** A service-level rollup hides the
-changes that matter. An added VPN scale unit, a new per-branch connection unit,
-or a firewall tier change all appear at meter level as a changed hour count
-against a specific meter, while the service total just drifts upward without
-explanation.
+**Group by `Meter` rather than only by `ServiceName`.** A service-level rollup
+hides the changes that matter. An added VPN scale unit, a new per-branch
+connection unit, or a firewall tier change all appear at meter level as a
+changed hour count against a specific meter, while the service total just drifts
+upward without explanation.
 
 **Advisor is evidence, not instruction.** It reads idle CPU without knowing
-workload intent. A capacity-sized appliance — a conferencing node, a media
-transcoder — looks idle by design and must be judged on traffic counters and its
+workload intent. A capacity-sized appliance (a conferencing node, a media
+transcoder) looks idle by design and must be judged on traffic counters and its
 vendor's core-count floor, not CPU percentage. Downsizing one to the SKU Advisor
 suggests can leave it unable to do its job at all. Equally, settle right-sizing
 _before_ buying any reservation: a reservation bought against a SKU you are
@@ -1083,21 +1184,28 @@ about to change is wasted money.
 `auditNetworkSpend` measures tunnel traffic from Azure Monitor rather than the
 cumulative `ingressBytesTransferred`/`egressBytesTransferred` fields on the
 gateway resource. Those counters reset when a gateway is re-provisioned, so
-immediately after any scale-unit change a busy tunnel reads as zero — enough to
-make an audit recommend deleting connections that are carrying production
-traffic.
+immediately after any scale-unit change a busy tunnel reads as zero, which is
+enough to make an audit recommend deleting connections that are carrying
+production traffic.
 
 ## Workflows
 
-| Workflow                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@dougschaefer/provision-entra-user` | Dry run by default (pass `dryRun=false` to create the user). Operator-facing entrypoint that takes non-secret user fields (`displayName`, `userPrincipalName`, optional `mailNickname`) and delegates to `azure-ad-user.provision`. The temp password is generated inside the model and never crosses an input, log, audit entry, or stored resource. Expects an `azure-ad-user` instance named `entra-users`.                                       |
-| `@dougschaefer/azure-rbac-audit`     | Read-only subscription RBAC snapshot for access reviews: every role assignment at every scope (including management-group inheritance on az CLI 2.87+), every deny assignment, and every custom role definition, captured as versioned model data. Pass `fast: true` to skip principal/role-name resolution on large tenants. Expects an `azure-role-assignment` instance named `rbac-assignments`.                                                  |
-| `@dougschaefer/azure-ai-inventory`   | Read-only subscription AI footprint snapshot: every AI Services account, every model deployment (single fan-out run), and every AI Search service. Expects an `azure-ai-foundry` instance named `ai-foundry` and an `azure-ai-search` instance named `ai-search`.                                                                                                                                                                                    |
-| `@dougschaefer/boards-state-rollup`  | Roll Azure Boards parent work-item state up from children (in progress as soon as any child starts, done once every child is done). Dry run by default; pass `dryRun=false` to write. Runs against an `azure-devops` instance named `azure-boards`.                                                                                                                                                                                                  |
-| `@dougschaefer/azure-cost-review`    | Read-only monthly cost review. Pulls billed spend sliced by service, meter, and resource, then gathers acting evidence: VM utilization, a network-spend audit, an orphan sweep, and Advisor/reservation recommendations. Uses direct type execution, so it needs no pre-existing model instance — pass `subscriptionId` (and `hubResourceGroup` if the subscription has hub networking). Steps run sequentially because they share one model's lock. |
+The extension bundles five workflows that compose these models into common
+operations: Entra user provisioning, RBAC and AI inventory snapshots, Azure
+Boards state rollup, and a monthly cost review. Each one either expects a named
+model instance or runs against the type directly, as noted in its description.
+
+| Workflow                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@dougschaefer/provision-entra-user` | Dry run by default (pass `dryRun=false` to create the user). Operator-facing entrypoint that takes non-secret user fields (`displayName`, `userPrincipalName`, optional `mailNickname`) and delegates to `azure-ad-user.provision`. The temp password is generated inside the model and never crosses an input, log, audit entry, or stored resource. Expects an `azure-ad-user` instance named `entra-users`.                                      |
+| `@dougschaefer/azure-rbac-audit`     | Read-only subscription RBAC snapshot for access reviews: every role assignment at every scope (including management-group inheritance on az CLI 2.87+), every deny assignment, and every custom role definition, captured as versioned model data. Pass `fast: true` to skip principal/role-name resolution on large tenants. Expects an `azure-role-assignment` instance named `rbac-assignments`.                                                 |
+| `@dougschaefer/azure-ai-inventory`   | Read-only subscription AI footprint snapshot: every AI Services account, every model deployment (single fan-out run), and every AI Search service. Expects an `azure-ai-foundry` instance named `ai-foundry` and an `azure-ai-search` instance named `ai-search`.                                                                                                                                                                                   |
+| `@dougschaefer/boards-state-rollup`  | Roll Azure Boards parent work-item state up from children (in progress as soon as any child starts, done once every child is done). Dry run by default; pass `dryRun=false` to write. Runs against an `azure-devops` instance named `azure-boards`.                                                                                                                                                                                                 |
+| `@dougschaefer/azure-cost-review`    | Read-only monthly cost review. Pulls billed spend sliced by service, meter, and resource, then gathers acting evidence: VM utilization, a network-spend audit, an orphan sweep, and Advisor/reservation recommendations. Uses direct type execution, so it needs no pre-existing model instance; pass `subscriptionId` (and `hubResourceGroup` if the subscription has hub networking). Steps run sequentially because they share one model's lock. |
 
 ## Installation
+
+Install the extension from the swamp registry with a single pull:
 
 ```bash
 swamp extension pull @dougschaefer/azure
